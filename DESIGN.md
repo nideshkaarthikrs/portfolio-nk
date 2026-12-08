@@ -25,21 +25,29 @@ The anchor is his own line, "from agent architecture to the pitch deck." Surface
 floor = architecture.
 
 ## System
-- **Day:** one number from 0 (noon) to 1 (night). It is driven by scroll in `lib/water/day.ts`:
-  - The hero holds noon.
-  - The light turns while the hero leaves, so the ink flip happens after about 70% of it is gone.
+- **Day:** one number from 0 (noon) to 1 (night). It is driven by scroll in `lib/water/day.ts`.
+  - Noon holds at the very top.
+  - The afternoon passes slowly: an eased ramp over the first 2.2 screens, so the change is
+    spread across the hero and the start of Work.
   - Then dusk runs to night over the rest of the page.
-  - The water stage writes `--day`, `--water` and `data-tone` on `<html>`.
+  - On top of that, the shown day eases toward the scrolled one (time constant 0.9 s), so a fast
+    flick still turns the light gradually.
+  - The water stage writes `--day`, `--water`, `--halo` and `data-tone` on `<html>`.
+- **Mid-tones:** for a short stretch (day ≈ 0.26–0.37) the water is too mid-tone for either ink
+  to reach AA. `--halo` rises there: secondary text lifts to full ink and text gets a faint
+  opposite-tone halo. Both fade out on either side.
 - **Palette** (roles in `app/globals.css`; old utility names map onto them):
-  - **Water:** `#8fdcd6` at noon, `#74cfcd`, `#1d5f6b` at dusk, `#0b3a46`, `#04202a` at night.
+  - **Water:** `#8fdcd6` at noon → `#5ab5b8` → `#2a7a85` → `#1b5b67` at dusk → `#04202a` at
+    night (stops in `day.ts`, mixed linearly).
   - **Ink:** `#05252b` when the tone is dark, `#eaf7f7` when it is light.
-  - **Muted:** `#1c4a52` when the tone is dark, `#b8dade` when it is light.
+  - **Muted:** `#0e353c` when the tone is dark, `#d2eaec` when it is light.
   - **Signal:** `#0a5f6a` when the tone is dark, `#8ff3ea` when it is light.
   - **Accent:** lifebuoy `#ff6a3d`, only for the primary CTA, live status dots, the skip link and
     text selection.
   - **Light:** sun `#fffbe8` → dusk `#ffd9a8` → pool lamps `#3fe3d8`.
-  - **Contrast:** `lib/water/day.test.ts` checks AA for ink and muted across the day. The ink-flip
-    band (day ≈ 0.36–0.47) is held to 3:1 and timed to when the hero is leaving the screen.
+  - **Contrast:** `lib/water/day.test.ts` checks AA for ink and muted across the day, holds the
+    mid-tone band to 3.2:1 for ink, checks the halo covers every point where muted falls short,
+    and caps how fast the light can turn per pixel of scroll.
 - **Type:**
   - Zodiak (Fontshare, `app/fonts`) for display, with negative tracking: −0.045em on the hero,
     −0.03em on h2.

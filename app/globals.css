@@ -7,7 +7,7 @@
  * are kept and now mean ink, muted and signal for the current light.
  */
 @property --ink { syntax: "<color>"; inherits: true; initial-value: #05252b; }
-@property --muted { syntax: "<color>"; inherits: true; initial-value: #1c4a52; }
+@property --muted { syntax: "<color>"; inherits: true; initial-value: #0e353c; }
 @property --signal { syntax: "<color>"; inherits: true; initial-value: #0a5f6a; }
 @property --inverse { syntax: "<color>"; inherits: true; initial-value: #eaf7f7; }
 @property --panel { syntax: "<color>"; inherits: true; initial-value: rgb(255 255 255 / 0.3); }
@@ -16,11 +16,12 @@
 :root {
   --water: #8fdcd6;
   --day: 0;
+  --halo: 0;
   --accent: #ff6a3d;
   --on-accent: #05252b;
 
   --ink: #05252b;
-  --muted: #1c4a52;
+  --muted: #0e353c;
   --signal: #0a5f6a;
   --inverse: #eaf7f7;
   --panel: rgb(255 255 255 / 0.3);
@@ -41,7 +42,7 @@
 
 :root[data-tone="light"] {
   --ink: #eaf7f7;
-  --muted: #b8dade;
+  --muted: #d2eaec;
   --signal: #8ff3ea;
   --inverse: #05252b;
   --panel: rgb(2 22 28 / 0.42);
@@ -50,14 +51,15 @@
 
 @theme inline {
   --color-ink: var(--ink);
-  --color-muted: var(--muted);
+  --color-muted: color-mix(in srgb, var(--ink) calc(var(--halo) * 100%), var(--muted));
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
   --color-water: var(--water);
 
   /* Old names, new meanings. */
   --color-bone: var(--ink);
-  --color-fog: var(--muted);
+  /* In the mid-tones, secondary text rises to full ink (see haloAt). */
+  --color-fog: color-mix(in srgb, var(--ink) calc(var(--halo) * 100%), var(--muted));
   --color-signal: var(--signal);
   --color-brass: var(--signal);
   --color-midnight: var(--inverse);
@@ -82,6 +84,8 @@ html {
 body {
   color: var(--ink);
   font-family: var(--font-sans);
+  /* A faint halo in the opposite tone, only while the water is mid-tone. */
+  text-shadow: 0 0 12px color-mix(in srgb, var(--inverse) calc(var(--halo) * 55%), transparent);
 }
 
 ::selection {

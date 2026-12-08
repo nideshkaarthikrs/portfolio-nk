@@ -31,7 +31,9 @@ function along(stops: Stops, day: number): RGB {
   for (let i = 1; i < stops.length; i++) {
     const [d1, c1] = stops[i];
     const [d0, c0] = stops[i - 1];
-    if (d <= d1) return mix(hex(c0), hex(c1), smooth((d - d0) / (d1 - d0)));
+    // Straight between stops: the easing lives in the scroll ramp, so the
+    // colour never pauses at a stop and then lurches to the next.
+    if (d <= d1) return mix(hex(c0), hex(c1), (d - d0) / (d1 - d0));
   }
   return hex(stops[stops.length - 1][1]);
 }
@@ -39,9 +41,13 @@ function along(stops: Stops, day: number): RGB {
 /** The water as seen from above, average tone (caustics play around it). */
 export const WATER: Stops = [
   [0, "#8fdcd6"],
-  [0.34, "#74cfcd"],
-  [0.5, "#1d5f6b"],
-  [0.75, "#0b3a46"],
+  [0.12, "#7fd3cf"],
+  [0.24, "#5ab5b8"],
+  [0.3, "#3f96a0"],
+  [0.35, "#2a7a85"],
+  [0.41, "#20666f"],
+  [0.5, "#1b5b67"],
+  [0.78, "#0b3a46"],
   [1, "#04202a"],
 ];
 
@@ -60,7 +66,7 @@ export const LIGHT: Stops = [
 ];
 
 export const INK = { dark: "#05252b", light: "#eaf7f7" } as const;
-export const MUTED = { dark: "#1c4a52", light: "#b8dade" } as const;
+export const MUTED = { dark: "#0e353c", light: "#d2eaec" } as const;
 export const ACCENT = "#ff6a3d";
 
 export const waterAt = (day: number) => along(WATER, day);
@@ -88,15 +94,40 @@ export function toneAt(day: number): "dark" | "light" {
 }
 
 /**
+ * How deep into the mid-tones the water is: 1 where neither dark nor light
+ * text gets full contrast, fading to 0 on either side. The page uses it to
+ * lift secondary text to full ink and give text a faint halo.
+ */
+export function haloAt(day: number) {
+  return clamp01(1 - Math.abs(day - 0.32) / 0.11);
+}
+
+/** Where the afternoon ends, in screens scrolled: noon to dusk takes this long. */
+export const DUSK_AT = 2.2;
+
+/**
  * Scroll to day. `y` is scroll in px, `vh` the viewport height, `max` the
- * scrollable length. The hero stays at noon, the light turns while the hero
- * leaves, then the rest of the page runs from dusk into night.
+ * scrollable length. Noon holds at the top, the afternoon passes slowly over
+ * the hero and the start of the work, then the rest of the page runs from
+ * dusk into night.
  */
 export function scrollToDay(y: number, vh: number, max: number) {
-  const heroT = vh > 0 ? y / vh : 0;
-  if (heroT <= 1) return 0.5 * smooth((heroT - 0.3) / 0.7);
-  const rest = Math.max(max - vh, 1);
-  return 0.5 + 0.5 * clamp01((y - vh) / rest);
+  const t = vh > 0 ? y / vh : 0;
+  if (t <= DUSK_AT) {
+    // An eased ramp whose slope is gentle at both ends: no sudden turn.
+    const q = clamp01((t - 0.12) / (DUSK_AT - 0.12));
+    return 0.5 * (q * q * q * (q * (q * 6 - 15) + 10));
+  }
+  const rest = Math.max(max - vh * DUSK_AT, 1);
+  return 0.5 + 0.5 * clamp01((y - vh * DUSK_AT) / rest);
+}
+
+/**
+ * Ease the shown day toward the scrolled one, so even a fast flick turns the
+ * light gradually. `dt` in seconds.
+ */
+export function easeDay(shown: number, target: number, dt: number, tau = 0.9) {
+  return shown + (target - shown) * (1 - Math.exp(-dt / tau));
 }
 
 /** How far down we've gone: 0 the hero with its walls, 1 open water. */

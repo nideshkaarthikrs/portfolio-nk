@@ -24,7 +24,14 @@ export function Hero() {
           // the headline is the largest paint and should count from frame one.
           initial: { opacity: 0.35, y: big ? 26 : 14, filter: `blur(${big ? 10 : 6}px)` },
           animate: { opacity: 1, y: [big ? 26 : 14, -3, 0], filter: "blur(0px)" },
-          transition: { delay, duration: big ? 1.4 : 1.1, ease: EASE, times: [0, 0.7, 1] },
+          // Only the rise has keyframes (surface, bob once, settle); the fade
+          // and the blur clear in one straight pass alongside it.
+          transition: {
+            delay,
+            duration: big ? 1.4 : 1.1,
+            ease: EASE,
+            y: { delay, duration: big ? 1.4 : 1.1, ease: "easeOut", times: [0, 0.65, 1] },
+          },
         };
 
   const ripple = (e: React.PointerEvent<HTMLElement>) => water.rippleFrom(e.currentTarget);

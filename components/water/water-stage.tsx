@@ -6,22 +6,26 @@ import { useLenis } from "lenis/react";
 import { useReducedMotion } from "@/lib/use-media-query";
 import { createWater, type WaterEngine } from "@/lib/water/engine";
 import { drawHeroFloor } from "@/lib/water/floor";
-import { lightAt, scrollToDay, scrollToDepth, toHex, toneAt, waterAt } from "@/lib/water/day";
+import { easeDay, haloAt, lightAt, scrollToDay, scrollToDepth, toHex, toneAt, waterAt } from "@/lib/water/day";
 import { water } from "@/lib/water/bus";
 
 const STEP = 1 / 60;
 
-/** Push the time of day into CSS: every colour on the page follows these. */
-function applyDay(y: number) {
+/** The day the page's scroll asks for. */
+function targetDay(y: number) {
   const root = document.documentElement;
   const vh = window.innerHeight;
-  const max = Math.max(root.scrollHeight - vh, 1);
-  const day = scrollToDay(y, vh, max);
+  return scrollToDay(y, vh, Math.max(root.scrollHeight - vh, 1));
+}
+
+/** Push the time of day into CSS: every colour on the page follows these. */
+function applyDay(day: number) {
+  const root = document.documentElement;
   root.style.setProperty("--day", day.toFixed(3));
   root.style.setProperty("--water", toHex(waterAt(day)));
+  root.style.setProperty("--halo", haloAt(day).toFixed(3));
   const tone = toneAt(day);
   if (root.dataset.tone !== tone) root.dataset.tone = tone;
-  return { day, depth: scrollToDepth(y, vh) };
 }
 
 export function WaterStage() {
@@ -31,13 +35,17 @@ export function WaterStage() {
   const [live, setLive] = useState(false);
 
   // The day runs with or without the water.
+  // The shown day eases toward the scrolled one on the water's clock. Without
+  // the water (reduced motion), it follows the scroll directly.
+  const dayRef = useRef(0);
+  const easingRef = useRef(false);
   useLenis(({ scroll }) => {
     scrollRef.current = scroll;
-    applyDay(scroll);
+    if (!easingRef.current) applyDay((dayRef.current = targetDay(scroll)));
   });
   useEffect(() => {
     scrollRef.current = window.scrollY;
-    applyDay(window.scrollY);
+    applyDay((dayRef.current = targetDay(window.scrollY)));
   }, []);
 
   useEffect(() => {
@@ -164,7 +172,8 @@ export function WaterStage() {
     // ---- the one clock -------------------------------------------------------
     const tick = ({ delta }: { delta: number }) => {
       if (document.hidden) return;
-      acc += Math.min(delta / 1000, 0.1);
+      const dt = Math.min(delta / 1000, 0.1);
+      acc += dt;
       let steps = 0;
       while (acc >= STEP && steps < 3) {
         idle();
@@ -180,7 +189,9 @@ export function WaterStage() {
         lastShadowScroll = y;
         shadowDirty = false;
       }
-      const { day, depth } = applyDay(y);
+      const day = (dayRef.current = easeDay(dayRef.current, targetDay(y), dt));
+      applyDay(day);
+      const depth = scrollToDepth(y, engine.height);
       engine.render({ time, day, depth, scroll: y, water: waterAt(day), light: lightAt(day) });
     };
 
@@ -214,6 +225,8 @@ export function WaterStage() {
     };
     canvas.addEventListener("webglcontextlost", onLost);
 
+    dayRef.current = targetDay(window.scrollY);
+    easingRef.current = true;
     frame.update(tick, true);
     setLive(true);
 
@@ -228,6 +241,7 @@ export function WaterStage() {
       document.documentElement.removeEventListener("pointerleave", onLeave);
       canvas.removeEventListener("webglcontextlost", onLost);
       water.register(null);
+      easingRef.current = false;
       engine.dispose();
       setLive(false);
     };
