@@ -113,42 +113,25 @@ export function WaterStage() {
       engine.setCast(castCanvas);
     };
 
-    // ---- text: where it is, so the water calms under it and animals avoid it
-    const calm = document.createElement("canvas");
-    const calmCtx = calm.getContext("2d")!;
+    // ---- text: where it is, so the animals swim around it rather than under
+    // it. (The sea itself stays clear; text carries its own halo, in CSS.)
     const shadow = document.createElement("canvas");
     const sctx = shadow.getContext("2d")!;
     let maskDirty = true;
     let lastMaskScroll = -1;
-    const readText = () => {
-      const k = 0.25;
-      const w = Math.max(4, Math.round(engine.width * k));
-      const h = Math.max(4, Math.round(engine.height * k));
-      if (calm.width !== w || calm.height !== h) {
-        calm.width = w;
-        calm.height = h;
-      }
-      calmCtx.clearRect(0, 0, w, h);
-      calmCtx.fillStyle = "#fff";
-      calmCtx.filter = "blur(22px)";
+    const readTextBoxes = () => {
       const avoid: Rect[] = [];
       const range = document.createRange();
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = walk.nextNode(); n; n = walk.nextNode()) {
         const parent = n.parentElement;
         if (!parent || !n.textContent?.trim()) continue;
-        if (parent.closest("script, style, noscript, [aria-hidden='true'] svg, .sr-only")) continue;
+        if (parent.closest("script, style, noscript, .sr-only")) continue;
         range.selectNodeContents(n);
         const b = range.getBoundingClientRect();
         if (b.width < 1 || b.bottom < -40 || b.top > engine.height + 40) continue;
-        const pad = Math.min(34, b.height * 0.6 + 16);
-        for (const r of range.getClientRects()) {
-          if (r.width < 1) continue;
-          calmCtx.fillRect((r.left - pad) * k, (r.top - pad) * k, (r.width + pad * 2) * k, (r.height + pad * 2) * k);
-        }
         avoid.push({ x: b.left, y: b.top, w: b.width, h: b.height });
       }
-      engine.setCalm(calm);
       world.avoid = avoid;
     };
 
@@ -244,15 +227,8 @@ export function WaterStage() {
 
     // ---- the one clock -------------------------------------------------------
     let lastY = scrollRef.current;
-    // The shader's tone follows the CSS ink's quick (120 ms) flip.
-    let tone = toneAt(dayRef.current) === "light" ? 1 : 0;
-    const toneFor = (day: number, dt: number) => {
-      const want = toneAt(day) === "light" ? 1 : 0;
-      tone += (want - tone) * (dt <= 0 ? 1 : 1 - Math.exp(-dt / 0.04));
-      return tone;
-    };
     let lastPaint = "";
-    const tick = ({ delta }: { delta: number }) => {
+    const tick =({ delta }: { delta: number }) => {
       if (document.hidden) return;
       const dt = Math.min(delta / 1000, 0.1);
       const y = scrollRef.current;
@@ -266,11 +242,11 @@ export function WaterStage() {
         const key = `${Math.round(y)}|${day.toFixed(3)}|${engine.width}x${engine.height}`;
         if (key === lastPaint && !maskDirty) return;
         lastPaint = key;
-        readText();
+        readTextBoxes();
         drawShadows();
         maskDirty = false;
         drawCast(day);
-        engine.render({ time, day, tone: toneFor(day, 0), scroll: y, water: waterAt(day), light: lightAt(day) });
+        engine.render({ time, day, scroll: y, water: waterAt(day), light: lightAt(day) });
         return;
       }
 
@@ -289,7 +265,7 @@ export function WaterStage() {
       }
       if (steps === 3) acc = 0;
       if (maskDirty || y !== lastMaskScroll || Math.round(time * 60) % 4 === 0) {
-        readText();
+        readTextBoxes();
         drawShadows();
         lastMaskScroll = y;
         maskDirty = false;
@@ -297,7 +273,7 @@ export function WaterStage() {
       const day = (dayRef.current = easeDay(dayRef.current, targetDay(y), dt));
       applyDay(day);
       drawCast(day);
-      engine.render({ time, day, tone: toneFor(day, dt), scroll: y, water: waterAt(day), light: lightAt(day) });
+      engine.render({ time, day, scroll: y, water: waterAt(day), light: lightAt(day) });
     };
 
     // Warm the water up before anyone sees it.

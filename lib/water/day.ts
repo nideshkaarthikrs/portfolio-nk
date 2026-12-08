@@ -89,12 +89,11 @@ export function contrast(a: RGB, b: RGB) {
 }
 
 /**
- * Behind text, the water shader holds the background's WCAG luminance at or
- * above CALM_FLOOR when the ink is dark, and at or below CALM_CEIL when it is
- * light (see RENDER in shaders.ts, which uses the same numbers).
+ * Text carries a halo in the opposite tone (the CSS `--inverse`): light
+ * behind dark ink, dark behind light ink. Next to its letters, that halo is
+ * what the eye reads them against, whatever the sea is doing behind.
  */
-export const CALM_FLOOR = 0.34;
-export const CALM_CEIL = 0.11;
+export const HALO = { dark: INK.light, light: INK.dark } as const;
 
 /** Which ink reads best on the water at this time of day. */
 export function toneAt(day: number): "dark" | "light" {

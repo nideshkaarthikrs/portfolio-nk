@@ -14,7 +14,7 @@ export function ClientWork() {
           <InteractiveCard
             key={client.slug}
             maxTilt={4}
-            className="flex flex-col gap-4 rounded-lg border border-bone/10 bg-deep/60 p-4"
+            className="flex flex-col gap-4 rounded-lg border border-bone/25 p-4"
           >
             {client.screenshot ? (
               <div className="relative aspect-[4/3] w-full overflow-hidden rounded-md border border-bone/10">

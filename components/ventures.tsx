@@ -10,7 +10,7 @@ export function Ventures() {
         {ventures.map((venture) => (
           <InteractiveCard
             key={venture.slug}
-            className="rounded-lg border border-brass/30 bg-deep/60 p-6"
+            className="rounded-lg border border-bone/25 p-6"
           >
             <div className="flex items-center justify-between gap-4">
               <h3 className="font-display text-xl text-bone">{venture.name}</h3>

@@ -32,7 +32,7 @@ export function BeyondCode() {
         {staticItems.map((item) => (
           <InteractiveCard
             key={item.title}
-            className="flex h-40 flex-col justify-between rounded-lg border border-bone/10 bg-deep/60 p-6"
+            className="flex h-40 flex-col justify-between rounded-lg border border-bone/25 p-6"
           >
             <h3 className="font-display text-lg text-bone">{item.title}</h3>
             <p className="text-sm text-fog">{item.description}</p>

@@ -85,7 +85,7 @@ export function Hero() {
             data-float="solid"
             onPointerEnter={ripple}
             onPointerDown={ripple}
-            className="float-btn inline-flex min-h-12 items-center rounded-full border border-ink/35 bg-panel px-7 text-base font-medium text-ink hover:border-ink"
+            className="float-btn ghost-btn inline-flex min-h-12 items-center rounded-full px-7 text-base font-medium text-ink"
           >
             Email me
           </a>

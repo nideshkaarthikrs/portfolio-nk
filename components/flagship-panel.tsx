@@ -35,7 +35,7 @@ export function FlagshipPanel({
         }`}
       >
         <div className={`relative flex flex-col gap-4 ${reversed ? "lg:order-2" : ""}`}>
-          <span className="font-mono text-xs tracking-[0.2em] text-fog">
+          <span className="font-mono text-[13px] font-medium tracking-[0.18em] text-ink">
             {String(index + 1).padStart(2, "0")} — FLAGSHIP
           </span>
           <StatusTag status={project.status} />

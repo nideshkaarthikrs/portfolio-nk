@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CALM_CEIL, CALM_FLOOR, DUSK_AT, SIGNAL, haloAt, luminance, INK, MUTED, contrast, easeDay, hex, scrollToDay, scrollToDepth, toneAt, waterAt } from "./day";
+import { DUSK_AT, HALO, SIGNAL, haloAt, INK, MUTED, contrast, easeDay, hex, scrollToDay, scrollToDepth, toneAt, waterAt } from "./day";
 
 const days = Array.from({ length: 21 }, (_, i) => i / 20);
 
@@ -33,10 +33,13 @@ describe("day palette", () => {
     }
   });
 
-  it("holds AA for ink and muted at the shader's bounds behind text", () => {
-    const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-    for (const c of [INK.dark, MUTED.dark, SIGNAL.dark]) expect(ratio(luminance(hex(c)), CALM_FLOOR)).toBeGreaterThanOrEqual(4.5);
-    for (const c of [INK.light, MUTED.light, SIGNAL.light]) expect(ratio(luminance(hex(c)), CALM_CEIL)).toBeGreaterThanOrEqual(4.5);
+  it("gives every text colour strong contrast with its halo", () => {
+    for (const tone of ["dark", "light"] as const) {
+      const halo = hex(HALO[tone]);
+      expect(contrast(hex(INK[tone]), halo), `ink ${tone}`).toBeGreaterThanOrEqual(7);
+      expect(contrast(hex(MUTED[tone]), halo), `muted ${tone}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hex(SIGNAL[tone]), halo), `signal ${tone}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("is dark ink at noon and light at night", () => {

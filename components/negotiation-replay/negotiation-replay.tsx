@@ -50,7 +50,7 @@ export function NegotiationReplay() {
 
   if (reducedMotion) {
     return (
-      <div className="glass-panel rounded-lg border border-bone/10 p-6">
+      <div className="glass-panel rounded-lg border border-bone/25 p-6">
         <ContextLine />
         <ol className="mt-4 flex flex-col gap-3">
           {events.map((event) => (
@@ -66,7 +66,7 @@ export function NegotiationReplay() {
   const isDone = step >= events.length;
 
   return (
-    <InteractiveCard maxTilt={0} className="glass-panel rounded-lg border border-bone/10 p-6">
+    <InteractiveCard maxTilt={0} className="glass-panel rounded-lg border border-bone/25 p-6">
       <div className="relative flex flex-wrap items-center justify-between gap-4">
         <ContextLine />
         <div className="flex items-center gap-2">

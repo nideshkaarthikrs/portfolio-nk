@@ -24,7 +24,7 @@ export function Contact() {
             </MagneticButton>
             <Link
               href={socialLinks.email}
-              className="rounded border border-bone/15 bg-midnight/60 px-6 py-3 text-sm font-medium text-bone transition-colors hover:border-signal hover:text-signal"
+              className="float-btn ghost-btn inline-flex min-h-12 items-center rounded-full px-7 text-base font-medium text-ink"
             >
               Email
             </Link>

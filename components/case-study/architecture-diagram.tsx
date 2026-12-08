@@ -14,13 +14,13 @@ function AgentNegotiateDiagram() {
         </marker>
       </defs>
 
-      <rect x="20" y="40" width="160" height="72" rx="10" fill="var(--color-deep)" stroke="var(--color-signal)" strokeOpacity="0.5" />
+      <rect x="20" y="40" width="160" height="72" rx="10" fill="none" stroke="var(--color-signal)" strokeOpacity="0.5" />
       <text x="100" y="82" textAnchor="middle" fill="var(--color-bone)">Buyer agent</text>
 
-      <rect x="540" y="40" width="160" height="72" rx="10" fill="var(--color-deep)" stroke="var(--color-signal)" strokeOpacity="0.5" />
+      <rect x="540" y="40" width="160" height="72" rx="10" fill="none" stroke="var(--color-signal)" strokeOpacity="0.5" />
       <text x="620" y="82" textAnchor="middle" fill="var(--color-bone)">Seller agent</text>
 
-      <rect x="270" y="20" width="180" height="112" rx="10" fill="var(--color-deep)" stroke="var(--color-brass)" />
+      <rect x="270" y="20" width="180" height="112" rx="10" fill="none" stroke="var(--color-brass)" />
       <text x="360" y="56" textAnchor="middle" fill="var(--color-bone)">Policy engine</text>
       <text x="360" y="74" textAnchor="middle" fill="var(--color-fog)" fontSize="10">
         deterministic
@@ -37,19 +37,19 @@ function AgentNegotiateDiagram() {
       <line x1="538" y1="90" x2="452" y2="90" stroke="var(--color-signal)" markerEnd="url(#arrow)" />
       <line x1="268" y1="90" x2="180" y2="90" stroke="var(--color-signal)" markerEnd="url(#arrow)" />
 
-      <rect x="20" y="230" width="190" height="72" rx="10" fill="var(--color-deep)" stroke="var(--color-fog)" strokeOpacity="0.6" strokeDasharray="4 4" />
+      <rect x="20" y="230" width="190" height="72" rx="10" fill="none" stroke="var(--color-fog)" strokeOpacity="0.6" strokeDasharray="4 4" />
       <text x="115" y="260" textAnchor="middle" fill="var(--color-bone)">LLM (Gemini → Groq)</text>
       <text x="115" y="280" textAnchor="middle" fill="var(--color-fog)" fontSize="10">
         parses request · explains moves
       </text>
 
-      <rect x="265" y="230" width="190" height="72" rx="10" fill="var(--color-deep)" stroke="var(--color-status-live)" strokeOpacity="0.6" />
+      <rect x="265" y="230" width="190" height="72" rx="10" fill="none" stroke="var(--color-status-live)" strokeOpacity="0.6" />
       <text x="360" y="260" textAnchor="middle" fill="var(--color-bone)">Payment link</text>
       <text x="360" y="280" textAnchor="middle" fill="var(--color-fog)" fontSize="10">
         Razorpay · test mode
       </text>
 
-      <rect x="510" y="230" width="190" height="72" rx="10" fill="var(--color-deep)" stroke="var(--color-fog)" strokeOpacity="0.6" />
+      <rect x="510" y="230" width="190" height="72" rx="10" fill="none" stroke="var(--color-fog)" strokeOpacity="0.6" />
       <text x="605" y="260" textAnchor="middle" fill="var(--color-bone)">Audit trail</text>
       <text x="605" y="280" textAnchor="middle" fill="var(--color-fog)" fontSize="10">
         SHA-256 hash chain
@@ -74,7 +74,7 @@ export function ArchitectureDiagram({ slug }: { slug: string }) {
   }
 
   return (
-    <div className="glass-panel rounded-lg border border-bone/10 p-6">
+    <div className="glass-panel rounded-lg border border-bone/25 p-6">
       <Diagram />
     </div>
   );

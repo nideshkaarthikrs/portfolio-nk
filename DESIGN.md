@@ -2,8 +2,8 @@
 
 The source of truth for the redesign on branch `complete-redesign`.
 - **Pass 1:** the foundation and the hero.
-- **Pass 2:** the pool floor became a living reef, and every piece of text was made provably
-  readable.
+- **Pass 2:** the pool floor became a living reef.
+- **Pass 3:** the sea became fully clear behind everything, and text now carries its own halo.
 - Sections from Work down still have their old layouts, with the new tokens and type applied.
 
 ## Brief
@@ -96,31 +96,39 @@ Screenshot:  The noon hero, "Founder who builds." floating with its letters' sha
   - a smaller school
   - a tap ripples, clears and scatters the fish
 
-## Every piece of text stays readable
-1. **Calm under text.** Every few frames the stage reads the line boxes of all visible text into
-   a blurred mask (`uCalm`). Under it, the reef goes out of focus and still at the same overall
-   tone, so there's no edge, and the light net and glints fade.
-2. **A hard guarantee.** Behind text, the shader holds the background's WCAG luminance:
-   - at or above `CALM_FLOOR` (0.34) when the ink is dark
-   - at or below `CALM_CEIL` (0.11) when it's light
-   - whatever the reef, light or animals are doing there
-   - `day.test.ts` proves ink, muted and signal all reach AA at those bounds.
-3. **Animals avoid text.** The same boxes repel them, and anything that strays under text is
-   softened by the mask.
-4. **The tone flip is near-instant.** It takes 120 ms in CSS, and the shader follows within about
-   50 ms, so text never fades through a mid-tone that matches the water.
-5. **No faded text:**
-   - The old `opacity-70` and `text-fog/50` labels are gone.
-   - The disabled Play button stays readable (outlined, muted).
-   - The CSN diagram's labels are full ink at a readable size.
-6. **Checked on real pixels.** `textcheck.mjs` is a QA script, kept out of the repo. For every
-   visible text line it hides the text and measures the 10th-percentile contrast of the pixels
-   behind it. It covers:
-   - 9 scroll stops
-   - desktop, phone and reduced motion
-   - home, a case study and the 404
+## A clear sea, and every piece of text stays readable
+The sea shows through everything: no panels, no frosted glass, and no haze behind text. Pass 3
+removed pass 2's calm mask.
 
-   All pass: 4.5:1 for body text, 3:1 for large text.
+1. **Text carries its own legibility.**
+   - Every piece of text has a tight halo in the opposite tone (`--inverse`): light behind dark ink,
+     dark behind light ink.
+   - The halo is crisp at the letter edge and fades within a few pixels. Display type gets an
+     em-scaled version. SVG labels get the same as a stroke painted under the fill.
+   - Text on its own solid ground (accent and signal buttons, code) has no halo.
+   - `day.test.ts` checks ink at ≥ 7:1 against its halo, and muted and signal at ≥ 4.5:1.
+2. **Structure as lines, not fills.**
+   - Cards, the `shipped-for` band, the replay, the CSN and architecture diagrams: hairline
+     outlines only.
+   - Outlined buttons (`.ghost-btn`) carry an inverse hairline on both sides of the ink border.
+   - Images, screenshots and code blocks keep their own ground. Code is content and needs it.
+3. **The nav has no panel.** It slides away while you scroll down, so it never sits over text, and
+   returns when you scroll up, reach the top or tab into it.
+4. **Animals avoid text.** Text boxes repel them, and the reef stays sparse down the middle.
+5. **The tone flip is near-instant.** It takes 120 ms, so text never fades through a mid-tone that
+   matches the water.
+6. **Nothing is faded on purpose.**
+   - No `opacity-70` labels.
+   - No marquee edge fade.
+   - The disabled Play button is outlined and readable.
+   - The small flagship labels are 13px medium in full ink.
+7. **Checked on real pixels.** `textcheck.mjs` is a QA script, kept out of the repo.
+   - It takes three shots: the page as shown, the page with only the letters' fill hidden (sea
+     plus halo), and the page as shown again. Pixels that moved between the two normal shots are
+     moving water, so they're ignored.
+   - Each letter is measured against what is right behind it.
+   - It covers 9 scroll stops on desktop, phone and reduced motion, for home, a case study and
+     the 404.
 
 ## Next passes (wireframes to design, one layout family each)
 1. **Work:** each flagship floats as a card on the surface, and the reef gathers around it.

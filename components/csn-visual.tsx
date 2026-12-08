@@ -34,7 +34,7 @@ const STARS = Array.from({ length: 36 }, (_, i) => ({
 
 export function CsnVisual({ className = "" }: { className?: string }) {
   return (
-    <div className={`overflow-hidden rounded-lg border border-bone/10 bg-deep-raised ${className}`}>
+    <div className={`overflow-hidden rounded-lg border border-bone/25 ${className}`}>
       <svg
         viewBox="0 0 640 360"
         role="img"
@@ -66,7 +66,7 @@ export function CsnVisual({ className = "" }: { className?: string }) {
               strokeLinecap="round"
               className="csn-flow"
             />
-            <circle cx={creator.x} cy={creator.y} r={20} fill="var(--color-deep-raised)" stroke="var(--color-signal)" strokeOpacity={0.6} />
+            <circle cx={creator.x} cy={creator.y} r={20} fill="none" stroke="var(--color-signal)" strokeOpacity={0.6} />
             <circle cx={creator.x} cy={creator.y} r={4} fill="var(--color-signal)" />
             <text
               x={creator.x}
@@ -98,7 +98,7 @@ export function CsnVisual({ className = "" }: { className?: string }) {
             />
           ))}
         </g>
-        <circle cx={CENTER.x} cy={CENTER.y} r={36} fill="var(--color-deep-raised)" />
+        <circle cx={CENTER.x} cy={CENTER.y} r={36} fill="none" />
         <text
           x={CENTER.x}
           y={CENTER.y + 4}
