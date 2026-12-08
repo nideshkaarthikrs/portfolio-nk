@@ -109,13 +109,6 @@ export function Hero() {
         </motion.ul>
       </div>
 
-      <motion.p
-        className="absolute right-6 bottom-6 text-sm text-muted sm:right-10 md:bottom-10"
-        {...surface(1.1)}
-      >
-        <span className="hidden [@media(hover:hover)]:inline">Stir the water.</span>
-        <span className="[@media(hover:hover)]:hidden">Touch the water.</span>
-      </motion.p>
     </section>
   );
 }

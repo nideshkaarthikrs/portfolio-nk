@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { MagneticButton } from "@/components/magnetic-button";
-import { OrbitStage } from "@/components/orbit-ring";
 import { ScrambleHeading } from "@/components/scramble-heading";
 import { socialLinks } from "@/lib/projects";
 
@@ -8,7 +7,7 @@ export function Contact() {
   return (
     <section id="contact" className="overflow-x-clip">
       <div className="mx-auto max-w-6xl px-6 py-40 text-center">
-        <OrbitStage>
+        <div>
           <ScrambleHeading
             index="07"
             text="Let's build something."
@@ -40,7 +39,7 @@ export function Contact() {
               GitHub
             </Link>
           </div>
-        </OrbitStage>
+        </div>
       </div>
     </section>
   );
