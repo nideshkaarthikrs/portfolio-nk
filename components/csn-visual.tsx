@@ -34,7 +34,7 @@ const STARS = Array.from({ length: 36 }, (_, i) => ({
 
 export function CsnVisual({ className = "" }: { className?: string }) {
   return (
-    <div className={`overflow-hidden rounded-lg border border-bone/10 bg-deep ${className}`}>
+    <div className={`overflow-hidden rounded-lg border border-bone/10 bg-deep-raised ${className}`}>
       <svg
         viewBox="0 0 640 360"
         role="img"
@@ -72,9 +72,9 @@ export function CsnVisual({ className = "" }: { className?: string }) {
               x={creator.x}
               y={creator.y + 38}
               textAnchor="middle"
-              fill="var(--color-fog)"
+              fill="var(--color-bone)"
               className="font-mono"
-              fontSize={11}
+              fontSize={15}
               letterSpacing="0.12em"
             >
               {creator.label.toUpperCase()}
@@ -105,13 +105,13 @@ export function CsnVisual({ className = "" }: { className?: string }) {
           textAnchor="middle"
           fill="var(--color-bone)"
           className="font-mono"
-          fontSize={11}
+          fontSize={14}
           letterSpacing="0.12em"
         >
           PROJECT
         </text>
 
-        <text x={24} y={340} fill="var(--color-signal)" className="font-mono" fontSize={11} letterSpacing="0.2em">
+        <text x={24} y={340} fill="var(--color-bone)" className="font-mono" fontSize={14} letterSpacing="0.2em">
           {"// UNDER WRAPS — IN RESEARCH & BUILDING"}
         </text>
       </svg>

@@ -8,7 +8,8 @@ import { MAX_CLEAR, MAX_DROPS, RENDER, STEP, VERT } from "./shaders";
 export type Frame = {
   time: number;
   day: number;
-  depth: number;
+  /** 0 when the page's ink is dark, 1 when light; eased between. */
+  tone: number;
   scroll: number;
   water: [number, number, number];
   light: [number, number, number];
@@ -64,8 +65,8 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) as Record<string, WebGLUniformLocation | null>;
   const su = locs(stepP, ["uState", "uTexel", "uAspect", "uDropCount", "uDrops", "uClearCount", "uClear"]);
   const du = locs(drawP, [
-    "uState", "uFloor", "uShadow", "uTexel", "uPx", "uRes", "uFloorSize", "uTime", "uDay", "uDepth",
-    "uScroll", "uParallax", "uInset", "uTile", "uHasFloor", "uHasShadow", "uWater", "uLight",
+    "uState", "uBed", "uCast", "uShadow", "uCalm", "uTexel", "uPx", "uRes", "uBedSize", "uTime", "uDay",
+    "uScroll", "uParallax", "uTile", "uHasBed", "uHasCast", "uHasShadow", "uTone", "uWater", "uLight",
   ]);
 
   const texture = (filter: number) => {
@@ -105,11 +106,23 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
   let read = 0;
   const vao = gl.createVertexArray();
 
-  const floorTex = texture(gl.LINEAR_MIPMAP_LINEAR);
+  const bedTex = texture(gl.LINEAR_MIPMAP_LINEAR);
+  const castTex = texture(gl.LINEAR);
   const shadowTex = texture(gl.LINEAR);
-  let floorSize: [number, number] = [1, 1];
-  let hasFloor = false;
+  const calmTex = texture(gl.LINEAR);
+  // Nothing under text until the first mask arrives: a 1x1 black texel.
+  gl.bindTexture(gl.TEXTURE_2D, calmTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  let bedSize: [number, number] = [1, 1];
+  let hasBed = false;
+  let hasCast = false;
   let hasShadow = false;
+  const upload = (tex: WebGLTexture, source: HTMLCanvasElement, premultiply = false) => {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    if (premultiply) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    if (premultiply) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  };
 
   let cssW = 1;
   let cssH = 1;
@@ -160,22 +173,28 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       clears.push(x / cssW, 1 - y / cssH, amount, radius / cssH);
     },
 
-    setFloor(source: HTMLCanvasElement, cssSize: [number, number]) {
-      gl.bindTexture(gl.TEXTURE_2D, floorTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    /** The seabed, painted once; `cssSize` is the floor it covers. */
+    setBed(source: HTMLCanvasElement, cssSize: [number, number]) {
+      upload(bedTex, source);
       gl.generateMipmap(gl.TEXTURE_2D);
-      floorSize = cssSize;
-      hasFloor = true;
+      bedSize = cssSize;
+      hasBed = true;
     },
 
-    setShadow(source: HTMLCanvasElement | null) {
-      if (!source) {
-        hasShadow = false;
-        return;
-      }
-      gl.bindTexture(gl.TEXTURE_2D, shadowTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    /** The animals for this frame, screen space, with alpha. */
+    setCast(source: HTMLCanvasElement) {
+      upload(castTex, source, true);
+      hasCast = true;
+    },
+
+    setShadow(source: HTMLCanvasElement) {
+      upload(shadowTex, source);
       hasShadow = true;
+    },
+
+    /** Where text sits: the water goes calm under it. */
+    setCalm(source: HTMLCanvasElement) {
+      upload(calmTex, source);
     },
 
     step() {
@@ -213,25 +232,31 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, state[read].tex);
       gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, floorTex);
+      gl.bindTexture(gl.TEXTURE_2D, bedTex);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, castTex);
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, calmTex);
       gl.uniform1i(du.uState, 0);
-      gl.uniform1i(du.uFloor, 1);
+      gl.uniform1i(du.uBed, 1);
       gl.uniform1i(du.uShadow, 2);
+      gl.uniform1i(du.uCast, 3);
+      gl.uniform1i(du.uCalm, 4);
       gl.uniform2f(du.uTexel, 1 / gw, 1 / gh);
       gl.uniform2f(du.uPx, cssW, cssH);
       gl.uniform2f(du.uRes, canvas.width, canvas.height);
-      gl.uniform2f(du.uFloorSize, floorSize[0], floorSize[1]);
+      gl.uniform2f(du.uBedSize, bedSize[0], bedSize[1]);
       gl.uniform1f(du.uTime, f.time);
       gl.uniform1f(du.uDay, f.day);
-      gl.uniform1f(du.uDepth, f.depth);
       gl.uniform1f(du.uScroll, f.scroll);
       gl.uniform1f(du.uParallax, 0.4);
-      gl.uniform1f(du.uInset, Math.round(Math.max(14, unit * 0.045)));
       gl.uniform1f(du.uTile, Math.max(unit / 34, 14));
-      gl.uniform1f(du.uHasFloor, hasFloor ? 1 : 0);
+      gl.uniform1f(du.uHasBed, hasBed ? 1 : 0);
+      gl.uniform1f(du.uHasCast, hasCast ? 1 : 0);
       gl.uniform1f(du.uHasShadow, hasShadow ? 1 : 0);
+      gl.uniform1f(du.uTone, f.tone);
       gl.uniform3f(du.uWater, f.water[0] / 255, f.water[1] / 255, f.water[2] / 255);
       gl.uniform3f(du.uLight, f.light[0] / 255, f.light[1] / 255, f.light[2] / 255);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -239,8 +264,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
 
     dispose() {
       freeState();
-      gl.deleteTexture(floorTex);
-      gl.deleteTexture(shadowTex);
+      for (const t of [bedTex, castTex, shadowTex, calmTex]) gl.deleteTexture(t);
       gl.deleteVertexArray(vao);
       gl.deleteProgram(stepP);
       gl.deleteProgram(drawP);

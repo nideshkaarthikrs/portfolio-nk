@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { motion } from "motion/react";
 import { useReducedMotion } from "@/lib/use-media-query";
 import { socialLinks } from "@/lib/projects";
@@ -110,26 +109,13 @@ export function Hero() {
         </motion.ul>
       </div>
 
-      {/* What's on the floor, said plainly for anyone who can't stir it. */}
-      <motion.aside
-        aria-label="Under the surface"
-        className="absolute right-6 bottom-6 left-6 text-sm text-muted sm:right-10 sm:left-auto sm:max-w-[30ch] md:bottom-10"
+      <motion.p
+        className="absolute right-6 bottom-6 text-sm text-muted sm:right-10 md:bottom-10"
         {...surface(1.1)}
       >
-        <p>
-          <span className="text-ink">Under the surface: </span>
-          how AgentNegotiate lets two AI agents close a deal inside hard limits.{" "}
-          <span className="hidden [@media(hover:hover)]:inline">Stir the water to read it.</span>
-          <span className="[@media(hover:hover)]:hidden">Touch the water to read it.</span>
-        </p>
-        <Link
-          href="/work/agentnegotiate"
-          onPointerEnter={ripple}
-          className="mt-1 inline-block py-1 text-ink underline decoration-ink/40 underline-offset-4 transition-[text-decoration-color] hover:decoration-ink"
-        >
-          Read the case study
-        </Link>
-      </motion.aside>
+        <span className="hidden [@media(hover:hover)]:inline">Stir the water.</span>
+        <span className="[@media(hover:hover)]:hidden">Touch the water.</span>
+      </motion.p>
     </section>
   );
 }

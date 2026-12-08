@@ -43,7 +43,7 @@ export function MoreWork() {
                 </div>
               </div>
               {project.githubUrl && (
-                <span className="text-sm text-signal opacity-70 transition-all duration-300 group-hover:translate-x-1 group-hover:opacity-100">
+                <span className="text-sm text-signal underline decoration-signal/40 underline-offset-4 transition-all duration-300 group-hover:translate-x-1 group-hover:decoration-signal">
                   GitHub →
                 </span>
               )}

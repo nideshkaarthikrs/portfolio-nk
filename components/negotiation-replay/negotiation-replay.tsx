@@ -73,7 +73,7 @@ export function NegotiationReplay() {
           <button
             type="button"
             onClick={() => setPlaying((current) => (isDone ? current : !current))}
-            className="rounded bg-signal px-4 py-1.5 text-sm font-medium text-midnight transition-opacity hover:opacity-90 disabled:opacity-40"
+            className="rounded bg-signal px-4 py-1.5 text-sm font-medium text-midnight transition-opacity hover:opacity-90 disabled:bg-transparent disabled:text-muted disabled:ring-1 disabled:ring-bone/25 disabled:hover:opacity-100"
             disabled={isDone}
           >
             {playing && !isDone ? "Pause" : "Play"}

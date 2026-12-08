@@ -67,6 +67,7 @@ export const LIGHT: Stops = [
 
 export const INK = { dark: "#05252b", light: "#eaf7f7" } as const;
 export const MUTED = { dark: "#0e353c", light: "#d2eaec" } as const;
+export const SIGNAL = { dark: "#03383f", light: "#8ff3ea" } as const;
 export const ACCENT = "#ff6a3d";
 
 export const waterAt = (day: number) => along(WATER, day);
@@ -86,6 +87,14 @@ export function contrast(a: RGB, b: RGB) {
   const lb = luminance(b);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
+
+/**
+ * Behind text, the water shader holds the background's WCAG luminance at or
+ * above CALM_FLOOR when the ink is dark, and at or below CALM_CEIL when it is
+ * light (see RENDER in shaders.ts, which uses the same numbers).
+ */
+export const CALM_FLOOR = 0.34;
+export const CALM_CEIL = 0.11;
 
 /** Which ink reads best on the water at this time of day. */
 export function toneAt(day: number): "dark" | "light" {

@@ -1,8 +1,10 @@
 # DESIGN.md: Beneath the surface
 
-The source of truth for the redesign on branch `complete-redesign`. Pass 1 (this one) covers the
-foundation and the hero. Sections from Work down still have their old layouts, with the new
-tokens and type applied.
+The source of truth for the redesign on branch `complete-redesign`.
+- **Pass 1:** the foundation and the hero.
+- **Pass 2:** the pool floor became a living reef, and every piece of text was made provably
+  readable.
+- Sections from Work down still have their old layouts, with the new tokens and type applied.
 
 ## Brief
 - **Who:** Nidesh Kaarthik. CS (AI/ML) student at Scaler School of Technology, Bangalore, from
@@ -13,16 +15,14 @@ tokens and type applied.
 
 ## Concept card
 ```
-Idea:        The pitch floats on the surface; the build lies on the floor. Stir the water to see it.
-Metaphor:    Looking down into clear water, from noon into night.
-Signature:   The pointer clears the water: under it the waves calm and the floor drawing sharpens.
-Emotion:     Calm and sunlit, then curious.
+Idea:        The pitch floats on the surface over a living reef. Scroll from noon into night.
+Metaphor:    Looking down into a tropical lagoon from a boat.
+Signature:   The pointer stirs the water: it ripples, clears, and small fish dart away from it.
+Emotion:     Calm and sunlit, then curious, then the glow of a reef at night.
 Motion verb: Float and settle. Things surface, bob once, settle; touching one drops a ripple.
 Screenshot:  The noon hero, "Founder who builds." floating with its letters' shadows on the
-             floor, and a cleared patch showing the AgentNegotiate diagram.
+             sand, a turtle and a school of yellow tangs passing beside it.
 ```
-The anchor is his own line, "from agent architecture to the pitch deck." Surface = pitch,
-floor = architecture.
 
 ## System
 - **Day:** one number from 0 (noon) to 1 (night). It is driven by scroll in `lib/water/day.ts`.
@@ -41,53 +41,95 @@ floor = architecture.
     night (stops in `day.ts`, mixed linearly).
   - **Ink:** `#05252b` when the tone is dark, `#eaf7f7` when it is light.
   - **Muted:** `#0e353c` when the tone is dark, `#d2eaec` when it is light.
-  - **Signal:** `#0a5f6a` when the tone is dark, `#8ff3ea` when it is light.
+  - **Signal:** `#03383f` when the tone is dark, `#8ff3ea` when it is light.
   - **Accent:** lifebuoy `#ff6a3d`, only for the primary CTA, live status dots, the skip link and
     text selection.
-  - **Light:** sun `#fffbe8` → dusk `#ffd9a8` → pool lamps `#3fe3d8`.
-  - **Contrast:** `lib/water/day.test.ts` checks AA for ink and muted across the day, holds the
-    mid-tone band to 3.2:1 for ink, checks the halo covers every point where muted falls short,
-    and caps how fast the light can turn per pixel of scroll.
+  - **Light:** sun `#fffbe8` → dusk `#ffd9a8` → moonlit glow `#3fe3d8`.
+  - **Contrast:** see "Every piece of text stays readable" below.
 - **Type:**
   - Zodiak (Fontshare, `app/fonts`) for display, with negative tracking: −0.045em on the hero,
     −0.03em on h2.
   - Geist for body.
-  - Geist Mono only for the drawings on the floor.
+  - Geist Mono for small labels in the old sections, until their passes.
 - **Shape:** CTAs are pills ("floats", `.float-btn`: dip 2px on hover, 4px when pressed, shadow
   shortens). Everything else is square or uses the old radius until its own pass.
 - **Ease:** `cubic-bezier(0.22, 1, 0.36, 1)` everywhere.
-- **One clock:** `motion`'s `frame` loop steps Lenis (`autoRaf: false`) and the water. There are
-  no other rAF loops.
+- **One clock:** `motion`'s `frame` loop steps Lenis (`autoRaf: false`), the water and the
+  animals. There are no other rAF loops.
 
-## The water (lib/water, components/water)
-- `engine.ts`: WebGL2 with two passes.
+## The sea (lib/water, lib/sea, components/water)
+- **Passes per frame (`engine.ts`):**
   - **Step:** a wave equation. `b` holds clarity, which stirring adds and which spreads and fades.
-  - **Render:**
-    - It looks down through the surface at a graph-paper floor and walls that recede with depth.
-    - The light comes from two terms. A determinant term focuses light where the surface curves,
-      and a cell-web term draws the net of light on the floor.
-    - Shadows come from everything marked `data-float`. Text casts its own letters; `"solid"`
-      casts its box.
-    - The drawing is blurred by mip level and comes into focus with clarity.
-  - The sim grid matches the viewport's aspect ratio.
-- `floor.ts`: the hero floor, AgentNegotiate's real architecture from its case study.
-- `bus.ts`: `water.rippleFrom(el)` and `water.drop(...)` let the DOM touch the water.
-- **At rest:** a drop now and then, and a slow current that keeps uncovering part of the drawing
-  (idle motion on purpose).
-- **Reduced motion or no WebGL2:** `.water-still` is a CSS gradient plus grid in the same `--day`
-  colours. The hero shows instantly, with no motion.
-- **Phones:** a 256 grid, DPR capped at 1.25, `touch-pan-y`. A tap clears and ripples.
+  - **Render:** looks down through the surface at the seabed and the animals.
+    - **Seabed:** painted once, scrolled at 0.4 of the page, swaying slightly.
+    - **Animals:** painted every frame, bent a little less than the sand because they're nearer.
+    - **Colour:** everything takes the water's tint. By day that's a lagoon over pale sand; at
+      night it's deep blue with glowing jellyfish and plankton.
+    - **Light:** the focused-light and light-net caustic terms from pass 1 stay.
+    - **Shadows:** everything marked `data-float` casts one. Text casts its own letters;
+      `"solid"` casts its box. The animals cast shadows on the sand too.
+- **`lib/sea/swim.ts` (pure, tested):** the cast, and how they move.
+  - **Cast:** blue tangs and yellow tangs in two schools, a clownfish pair, a sea turtle, a
+    spotted eagle ray, a reef shark and moon jellyfish.
+  - **Spines:** each animal has a spine that follows its head (the trick from 21st.dev's "Koi
+    Pond", reference only).
+  - **Movement:** seeded wander, schooling (keep apart, line up, stay together), soft walls just
+    off screen, and a slow rise and sink.
+  - **Reacting:** small fish dart away from a stir. Everyone steers around blocks of text.
+  - **Scroll:** the cast drifts with it; anything thrown far off returns from another edge.
+- **`lib/sea/paint.ts`:** Canvas2D painting, seen from above.
+  - Bodies bend along the spine with a travelling wave, with fins and tails, shading and a soft
+    ridge light.
+  - Markings per species.
+  - Shadows offset by height above the sand.
+- **`lib/sea/reef.ts`:** the seabed.
+  - A seeded layout of brain, staghorn and table corals, sea fans, anemones, sponges, rocks and
+    seagrass. It is dense along the page edges and thin down the middle, where text runs.
+  - Painted over sand with ripples and grain.
+- **`bus.ts`:** `water.rippleFrom(el)` and `water.drop(...)` let the DOM touch the water.
+- **At rest:** the animals swim and a drop falls now and then (idle motion on purpose).
+- **Reduced motion:** one still frame of the reef, repainted only when scrolling changes the
+  light. No sim, no ripples.
+- **No WebGL2:** `.water-still`, a CSS sand-and-lagoon gradient in the same `--day` colours.
+- **Phones:**
+  - a 256 grid, DPR capped at 1.25, `touch-pan-y`
+  - a smaller school
+  - a tap ripples, clears and scatters the fish
+
+## Every piece of text stays readable
+1. **Calm under text.** Every few frames the stage reads the line boxes of all visible text into
+   a blurred mask (`uCalm`). Under it, the reef goes out of focus and still at the same overall
+   tone, so there's no edge, and the light net and glints fade.
+2. **A hard guarantee.** Behind text, the shader holds the background's WCAG luminance:
+   - at or above `CALM_FLOOR` (0.34) when the ink is dark
+   - at or below `CALM_CEIL` (0.11) when it's light
+   - whatever the reef, light or animals are doing there
+   - `day.test.ts` proves ink, muted and signal all reach AA at those bounds.
+3. **Animals avoid text.** The same boxes repel them, and anything that strays under text is
+   softened by the mask.
+4. **The tone flip is near-instant.** It takes 120 ms in CSS, and the shader follows within about
+   50 ms, so text never fades through a mid-tone that matches the water.
+5. **No faded text:**
+   - The old `opacity-70` and `text-fog/50` labels are gone.
+   - The disabled Play button stays readable (outlined, muted).
+   - The CSN diagram's labels are full ink at a readable size.
+6. **Checked on real pixels.** `textcheck.mjs` is a QA script, kept out of the repo. For every
+   visible text line it hides the text and measures the 10th-percentile contrast of the pixels
+   behind it. It covers:
+   - 9 scroll stops
+   - desktop, phone and reduced motion
+   - home, a case study and the 404
+
+   All pass: 4.5:1 for body text, 3:1 for large text.
 
 ## Next passes (wireframes to design, one layout family each)
-1. **Work:** each flagship floats as a card on the surface; its floor diagram lives under it
-   (`setFloor` per section). Stirring the card reads the architecture.
+1. **Work:** each flagship floats as a card on the surface, and the reef gathers around it.
 2. **Client work / ventures:** an index list on the surface; hovering a row drops a ripple and
    brings that project's mark up from the floor.
 3. **About:** night water. The photo floats, and the paragraph sits on a darker scrim.
 4. **Beyond code:** card magic lives here. A card sinks and resurfaces as the reveal.
-5. **Contact + footer:** deepest night, the pool lamps on. "Let's build something." floats over
-   the lamp.
-6. **Case pages and 404:** the case study opens by draining to its floor drawing. The 404 is an
-   empty pool with a grid floor and nothing on it.
+5. **Contact + footer:** deepest night, with the jellyfish glowing. "Let's build something."
+   floats over them.
+6. **Case pages and 404:** the 404 is bare sand with nothing living on it.
 - **Copy:** rewrite the em dashes the audit flags, and fix the small tap targets in the client,
   venture and footer lists.

@@ -5,11 +5,14 @@ import { cancelFrame, frame } from "motion/react";
 import { useLenis } from "lenis/react";
 import { useReducedMotion } from "@/lib/use-media-query";
 import { createWater, type WaterEngine } from "@/lib/water/engine";
-import { drawHeroFloor } from "@/lib/water/floor";
-import { easeDay, haloAt, lightAt, scrollToDay, scrollToDepth, toHex, toneAt, waterAt } from "@/lib/water/day";
+import { easeDay, haloAt, lightAt, scrollToDay, toHex, toneAt, waterAt } from "@/lib/water/day";
 import { water } from "@/lib/water/bus";
+import { cast, scrollBy, step as swim, type Animal, type Rect, type World } from "@/lib/sea/swim";
+import { paintCast } from "@/lib/sea/paint";
+import { paintSeabed } from "@/lib/sea/reef";
 
 const STEP = 1 / 60;
+const PARALLAX = 0.4;
 
 /** The day the page's scroll asks for. */
 function targetDay(y: number) {
@@ -28,15 +31,25 @@ function applyDay(day: number) {
   if (root.dataset.tone !== tone) root.dataset.tone = tone;
 }
 
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * The sea under the page: a reef on the seabed, animals swimming over it,
+ * and the water surface on top, all on motion's frame loop (the site's one
+ * clock). Under reduced motion it paints one still frame and only repaints
+ * when the light changes with scroll.
+ */
 export function WaterStage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const scrollRef = useRef(0);
   const reduced = useReducedMotion();
   const [live, setLive] = useState(false);
 
-  // The day runs with or without the water.
   // The shown day eases toward the scrolled one on the water's clock. Without
-  // the water (reduced motion), it follows the scroll directly.
+  // the water, it follows the scroll directly.
   const dayRef = useRef(0);
   const easingRef = useRef(false);
   useLenis(({ scroll }) => {
@@ -50,7 +63,8 @@ export function WaterStage() {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || reduced) return;
+    if (!canvas) return;
+    const still = reduced;
     const phone = window.matchMedia("(max-width: 767px), (pointer: coarse)").matches;
     const engine: WaterEngine | null = createWater(canvas, { grid: phone ? 256 : 512, maxDpr: phone ? 1.25 : 1.5 });
     if (!engine) return;
@@ -60,19 +74,85 @@ export function WaterStage() {
     let time = 4.2;
     let acc = 0;
 
-    // ---- the floor ---------------------------------------------------------
-    const drawFloor = () => {
-      const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-geist-mono").trim();
-      const { canvas: floor, size } = drawHeroFloor(engine.width, engine.height, mono || undefined);
-      engine.setFloor(floor, size);
+    // ---- the seabed, painted once (again when the page changes size) ------
+    let bedFor = "";
+    const paintBed = () => {
+      const vh = engine.height;
+      const pageH = document.documentElement.scrollHeight;
+      const h = Math.ceil(vh + Math.max(pageH - vh, 0) * PARALLAX + vh * 0.25);
+      const key = `${engine.width}x${h}`;
+      if (key === bedFor) return;
+      bedFor = key;
+      const scale = Math.min(phone ? 1 : 0.8, 15000 / h);
+      engine.setBed(paintSeabed(engine.width, h, scale), [engine.width, h]);
     };
-    document.fonts.ready.then(() => !disposed && drawFloor());
+    paintBed();
 
-    // ---- shadows of what floats --------------------------------------------
+    // ---- the animals --------------------------------------------------------
+    let animals: Animal[] = cast(engine.width, engine.height);
+    const castCanvas = document.createElement("canvas");
+    const cctx = castCanvas.getContext("2d")!;
+    const castScale = phone ? 0.75 : 0.6;
+    const world: World = { W: engine.width, H: engine.height, t: 0, avoid: [], stir: null };
+    // Let them settle into a natural spread before the first frame.
+    for (let i = 0; i < 180; i++) {
+      world.t = i * STEP;
+      swim(animals, world, STEP);
+    }
+    const drawCast = (day: number) => {
+      const w = Math.max(4, Math.round(engine.width * castScale));
+      const h = Math.max(4, Math.round(engine.height * castScale));
+      if (castCanvas.width !== w || castCanvas.height !== h) {
+        castCanvas.width = w;
+        castCanvas.height = h;
+      }
+      cctx.setTransform(1, 0, 0, 1, 0, 0);
+      cctx.clearRect(0, 0, w, h);
+      cctx.setTransform(castScale, 0, 0, castScale, 0, 0);
+      paintCast(cctx, animals, smooth(0.55, 1, day));
+      engine.setCast(castCanvas);
+    };
+
+    // ---- text: where it is, so the water calms under it and animals avoid it
+    const calm = document.createElement("canvas");
+    const calmCtx = calm.getContext("2d")!;
     const shadow = document.createElement("canvas");
     const sctx = shadow.getContext("2d")!;
-    let shadowDirty = true;
-    let lastShadowScroll = -1;
+    let maskDirty = true;
+    let lastMaskScroll = -1;
+    const readText = () => {
+      const k = 0.25;
+      const w = Math.max(4, Math.round(engine.width * k));
+      const h = Math.max(4, Math.round(engine.height * k));
+      if (calm.width !== w || calm.height !== h) {
+        calm.width = w;
+        calm.height = h;
+      }
+      calmCtx.clearRect(0, 0, w, h);
+      calmCtx.fillStyle = "#fff";
+      calmCtx.filter = "blur(22px)";
+      const avoid: Rect[] = [];
+      const range = document.createRange();
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const parent = n.parentElement;
+        if (!parent || !n.textContent?.trim()) continue;
+        if (parent.closest("script, style, noscript, [aria-hidden='true'] svg, .sr-only")) continue;
+        range.selectNodeContents(n);
+        const b = range.getBoundingClientRect();
+        if (b.width < 1 || b.bottom < -40 || b.top > engine.height + 40) continue;
+        const pad = Math.min(34, b.height * 0.6 + 16);
+        for (const r of range.getClientRects()) {
+          if (r.width < 1) continue;
+          calmCtx.fillRect((r.left - pad) * k, (r.top - pad) * k, (r.width + pad * 2) * k, (r.height + pad * 2) * k);
+        }
+        avoid.push({ x: b.left, y: b.top, w: b.width, h: b.height });
+      }
+      engine.setCalm(calm);
+      world.avoid = avoid;
+    };
+
+    // Shadows of what floats on the surface: the hero's words and buttons.
     const drawShadows = () => {
       const k = 0.5;
       const w = Math.max(4, Math.round(engine.width * k));
@@ -129,6 +209,7 @@ export function WaterStage() {
         const dist = Math.hypot(x - px, y - py) / engine.height;
         engine.drop(x, y, Math.min(0.004 + dist * 0.35, 0.035), engine.height * 0.03);
         engine.clear(x, y, Math.min(0.06 + dist * 2.4, 0.32), engine.height * 0.08);
+        if (dist > 0.01) world.stir = { x, y, age: 0 };
       }
       px = x;
       py = y;
@@ -136,63 +217,87 @@ export function WaterStage() {
     const onDown = (e: PointerEvent) => {
       engine.drop(e.clientX, e.clientY, 0.12, engine.height * 0.04);
       engine.clear(e.clientX, e.clientY, 0.9, engine.height * 0.1);
+      world.stir = { x: e.clientX, y: e.clientY, age: 0 };
     };
     const onLeave = () => {
       px = -1;
     };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("pointerdown", onDown, { passive: true });
-    document.documentElement.addEventListener("pointerleave", onLeave);
+    if (!still) {
+      window.addEventListener("pointermove", onMove, { passive: true });
+      window.addEventListener("pointerdown", onDown, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onLeave);
+      water.register({
+        drop: (x, y, s, r) => engine.drop(x, y, s, r ?? engine.height * 0.04),
+        clear: (x, y, a, r) => engine.clear(x, y, a, r ?? engine.height * 0.08),
+      });
+    }
 
-    water.register({
-      drop: (x, y, s, r) => engine.drop(x, y, s, r ?? engine.height * 0.04),
-      clear: (x, y, a, r) => engine.clear(x, y, a, r ?? engine.height * 0.08),
-    });
-
-    // ---- at rest -----------------------------------------------------------
-    // A drop now and then, and a slow current that keeps uncovering a little
-    // of the drawing, so the water is never dead and the floor hints at itself.
+    // ---- at rest: a drop now and then ----------------------------------------
     let nextRain = 0.3;
-    const idle = () => {
+    const rain = () => {
       nextRain -= STEP;
       if (nextRain <= 0) {
         nextRain = 0.45 + Math.random() * 0.6;
         engine.drop(Math.random() * engine.width, Math.random() * engine.height, 0.018 + Math.random() * 0.014, engine.height * 0.011);
       }
-      if (scrollRef.current < engine.height) {
-        const wide = engine.width >= 900;
-        const cx = wide ? engine.width * 0.73 : engine.width * 0.5;
-        const cy = wide ? engine.height * 0.52 : engine.height * 0.77;
-        const rx = wide ? engine.width * 0.17 : engine.width * 0.36;
-        const ry = wide ? engine.height * 0.3 : engine.height * 0.14;
-        engine.clear(cx + rx * Math.sin(time * 0.23), cy + ry * Math.sin(time * 0.31 + 1), 0.0045, engine.height * 0.09);
-      }
     };
 
     // ---- the one clock -------------------------------------------------------
+    let lastY = scrollRef.current;
+    // The shader's tone follows the CSS ink's quick (120 ms) flip.
+    let tone = toneAt(dayRef.current) === "light" ? 1 : 0;
+    const toneFor = (day: number, dt: number) => {
+      const want = toneAt(day) === "light" ? 1 : 0;
+      tone += (want - tone) * (dt <= 0 ? 1 : 1 - Math.exp(-dt / 0.04));
+      return tone;
+    };
+    let lastPaint = "";
     const tick = ({ delta }: { delta: number }) => {
       if (document.hidden) return;
       const dt = Math.min(delta / 1000, 0.1);
+      const y = scrollRef.current;
+      const dy = y - lastY;
+      lastY = y;
+
+      if (still) {
+        // One still frame, repainted only when the scroll moves the light.
+        const day = (dayRef.current = targetDay(y));
+        applyDay(day);
+        const key = `${Math.round(y)}|${day.toFixed(3)}|${engine.width}x${engine.height}`;
+        if (key === lastPaint && !maskDirty) return;
+        lastPaint = key;
+        readText();
+        drawShadows();
+        maskDirty = false;
+        drawCast(day);
+        engine.render({ time, day, tone: toneFor(day, 0), scroll: y, water: waterAt(day), light: lightAt(day) });
+        return;
+      }
+
+      if (dy) scrollBy(animals, dy * (1 - PARALLAX) * 0.6);
       acc += dt;
       let steps = 0;
       while (acc >= STEP && steps < 3) {
-        idle();
+        rain();
         engine.step();
         time += STEP;
+        world.t = time;
+        if (world.stir) world.stir.age += STEP;
+        swim(animals, world, STEP);
         acc -= STEP;
         steps++;
       }
       if (steps === 3) acc = 0;
-      const y = scrollRef.current;
-      if (shadowDirty || y !== lastShadowScroll || Math.round(time * 60) % 4 === 0) {
+      if (maskDirty || y !== lastMaskScroll || Math.round(time * 60) % 4 === 0) {
+        readText();
         drawShadows();
-        lastShadowScroll = y;
-        shadowDirty = false;
+        lastMaskScroll = y;
+        maskDirty = false;
       }
       const day = (dayRef.current = easeDay(dayRef.current, targetDay(y), dt));
       applyDay(day);
-      const depth = scrollToDepth(y, engine.height);
-      engine.render({ time, day, depth, scroll: y, water: waterAt(day), light: lightAt(day) });
+      drawCast(day);
+      engine.render({ time, day, tone: toneFor(day, dt), scroll: y, water: waterAt(day), light: lightAt(day) });
     };
 
     // Warm the water up before anyone sees it.
@@ -200,23 +305,37 @@ export function WaterStage() {
     for (let i = 0; i < 90; i++) engine.step();
 
     // The first drop lands under the headline.
-    const intro = window.setTimeout(() => {
-      const h1 = document.querySelector("h1");
-      if (!h1 || window.scrollY > 100) return;
-      const r = h1.getBoundingClientRect();
-      engine.drop(r.left + r.width * 0.4, r.top + r.height * 0.55, 0.45, engine.height * 0.06);
-      engine.clear(r.left + r.width * 0.4, r.top + r.height * 0.55, 0.6, engine.height * 0.2);
-    }, 150);
+    const intro = still
+      ? 0
+      : window.setTimeout(() => {
+          const h1 = document.querySelector("h1");
+          if (!h1 || window.scrollY > 100) return;
+          const r = h1.getBoundingClientRect();
+          engine.drop(r.left + r.width * 0.4, r.top + r.height * 0.55, 0.45, engine.height * 0.06);
+          engine.clear(r.left + r.width * 0.4, r.top + r.height * 0.55, 0.6, engine.height * 0.2);
+        }, 150);
 
     let resizeTimer = 0;
     const onResize = () => {
       engine.resize();
-      shadowDirty = true;
+      world.W = engine.width;
+      world.H = engine.height;
+      maskDirty = true;
       window.clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(drawFloor, 150);
+      resizeTimer = window.setTimeout(() => {
+        if (disposed) return;
+        paintBed();
+        if (Math.abs(animals.length - cast(engine.width, engine.height).length) > 2) animals = cast(engine.width, engine.height);
+      }, 200);
     };
     const ro = new ResizeObserver(onResize);
     ro.observe(canvas);
+    // The page grows as fonts and images load: the seabed must reach its end.
+    const pageRo = new ResizeObserver(() => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => !disposed && paintBed(), 250);
+    });
+    pageRo.observe(document.body);
 
     const onLost = (e: Event) => {
       e.preventDefault();
@@ -236,6 +355,7 @@ export function WaterStage() {
       window.clearTimeout(intro);
       window.clearTimeout(resizeTimer);
       ro.disconnect();
+      pageRo.disconnect();
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       document.documentElement.removeEventListener("pointerleave", onLeave);
@@ -250,13 +370,11 @@ export function WaterStage() {
   return (
     <div aria-hidden className="water-stage pointer-events-none fixed inset-0 -z-10">
       <div className="water-still absolute inset-0" />
-      {!reduced && (
-        <canvas
-          ref={canvasRef}
-          className="absolute inset-0 block h-full w-full transition-opacity duration-700"
-          style={{ opacity: live ? 1 : 0 }}
-        />
-      )}
+      <canvas
+        ref={canvasRef}
+        className="absolute inset-0 block h-full w-full transition-opacity duration-700"
+        style={{ opacity: live ? 1 : 0 }}
+      />
     </div>
   );
 }
