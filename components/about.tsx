@@ -5,7 +5,7 @@ export function About() {
   return (
     <section id="about" className="mx-auto max-w-6xl scroll-mt-24 px-6 py-24">
       <div className="grid gap-12 lg:grid-cols-[1fr_1.5fr] lg:items-start">
-        <div className="relative aspect-[4/5] w-full max-w-sm overflow-hidden rounded-lg border border-white/10">
+        <div className="relative aspect-[4/5] w-full max-w-sm overflow-hidden rounded-lg border border-bone/10">
           <Image
             src="/images/about-candid.jpg"
             alt="Nidesh Kaarthik outdoors, looking off to the side"

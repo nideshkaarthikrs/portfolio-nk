@@ -27,6 +27,7 @@ export async function generateMetadata({
 
   return {
     title,
+    alternates: { canonical: `/work/${slug}` },
     description,
     openGraph: { title, description },
     twitter: { title, description },
@@ -67,7 +68,7 @@ export default async function WorkCaseStudy({
 
   return (
     <article className="mx-auto max-w-3xl px-6 py-24">
-      <header className="flex flex-col gap-4 border-b border-white/10 pb-10">
+      <header className="flex flex-col gap-4 border-b border-bone/10 pb-10">
         <StatusTag status={frontmatter.status} />
         <h1 className="font-display text-4xl text-bone">{frontmatter.title}</h1>
         <p className="max-w-[65ch] text-lg text-fog">{frontmatter.oneLiner}</p>
@@ -87,7 +88,7 @@ export default async function WorkCaseStudy({
           {frontmatter.stack.map((tech) => (
             <li
               key={tech}
-              className="rounded-full border border-white/15 px-3 py-1 font-mono text-xs text-fog"
+              className="rounded-full border border-bone/15 px-3 py-1 font-mono text-xs text-fog"
             >
               {tech}
             </li>
@@ -117,7 +118,7 @@ export default async function WorkCaseStudy({
         <MDXRemote source={content} components={mdxComponents} />
       </div>
 
-      <div className="mt-16 flex flex-col gap-2 border-t border-white/10 pt-10">
+      <div className="mt-16 flex flex-col gap-2 border-t border-bone/10 pt-10">
         <p className="text-sm text-fog">Next project</p>
         <Link
           href={`/work/${nextProject.slug}`}

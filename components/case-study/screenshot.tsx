@@ -16,7 +16,7 @@ export function Screenshot({
 }) {
   return (
     <figure className="mt-8">
-      <div className="overflow-hidden rounded-lg border border-white/10">
+      <div className="overflow-hidden rounded-lg border border-bone/10">
         <Image
           src={src}
           alt={alt}
@@ -26,7 +26,7 @@ export function Screenshot({
           className="h-auto w-full"
         />
       </div>
-      {caption && <figcaption className="mt-3 font-mono text-xs text-fog/70">{caption}</figcaption>}
+      {caption && <figcaption className="mt-3 font-mono text-xs text-fog">{caption}</figcaption>}
     </figure>
   );
 }

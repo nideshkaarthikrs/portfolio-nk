@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Fraunces } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { Nav } from "@/components/nav";
 import { Footer } from "@/components/footer";
 import { SmoothScroll } from "@/components/smooth-scroll";
-import { AmbientStarfield } from "@/components/ambient-starfield";
-import { CursorGlow } from "@/components/cursor-glow";
+import { WaterStage } from "@/components/water/water-stage";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -18,9 +18,13 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const fraunces = Fraunces({
-  variable: "--font-fraunces",
-  subsets: ["latin"],
+const zodiak = localFont({
+  src: [
+    { path: "./fonts/zodiak-400-normal.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/zodiak-500-normal.woff2", weight: "500", style: "normal" },
+  ],
+  variable: "--font-zodiak",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -30,6 +34,7 @@ export const metadata: Metadata = {
     template: `%s — ${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,
+  alternates: { canonical: "/" },
   openGraph: {
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
@@ -48,14 +53,19 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${zodiak.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-midnight text-bone">
-        <AmbientStarfield />
-        <CursorGlow />
+      <body className="flex min-h-full flex-col text-ink">
+        <a
+          href="#main"
+          className="fixed top-3 left-3 z-[60] -translate-y-24 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-on-accent focus-visible:translate-y-0"
+        >
+          Skip to content
+        </a>
         <SmoothScroll>
+          <WaterStage />
           <Nav />
-          <main className="flex-1">{children}</main>
+          <main id="main" className="flex-1">{children}</main>
           <Footer />
         </SmoothScroll>
       </body>

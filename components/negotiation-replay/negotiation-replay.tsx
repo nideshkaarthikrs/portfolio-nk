@@ -50,7 +50,7 @@ export function NegotiationReplay() {
 
   if (reducedMotion) {
     return (
-      <div className="glass-panel rounded-lg border border-white/10 p-6">
+      <div className="glass-panel rounded-lg border border-bone/10 p-6">
         <ContextLine />
         <ol className="mt-4 flex flex-col gap-3">
           {events.map((event) => (
@@ -66,7 +66,7 @@ export function NegotiationReplay() {
   const isDone = step >= events.length;
 
   return (
-    <InteractiveCard maxTilt={0} className="glass-panel rounded-lg border border-white/10 p-6">
+    <InteractiveCard maxTilt={0} className="glass-panel rounded-lg border border-bone/10 p-6">
       <div className="relative flex flex-wrap items-center justify-between gap-4">
         <ContextLine />
         <div className="flex items-center gap-2">
@@ -84,14 +84,14 @@ export function NegotiationReplay() {
               setStep(0);
               setPlaying(true);
             }}
-            className="rounded border border-white/15 px-4 py-1.5 text-sm text-bone transition-colors hover:border-signal hover:text-signal"
+            className="rounded border border-bone/15 px-4 py-1.5 text-sm text-bone transition-colors hover:border-signal hover:text-signal"
           >
             Restart
           </button>
           <button
             type="button"
             onClick={() => setSpeed((current) => (current === 1 ? 2 : 1))}
-            className="rounded border border-white/15 px-3 py-1.5 text-sm text-bone transition-colors hover:border-signal hover:text-signal"
+            className="rounded border border-bone/15 px-3 py-1.5 text-sm text-bone transition-colors hover:border-signal hover:text-signal"
             aria-label="Toggle playback speed"
           >
             {speed}×
@@ -116,7 +116,7 @@ export function NegotiationReplay() {
       </div>
 
       {isDone && (
-        <p className="mt-6 text-sm text-status-live">Negotiation complete.</p>
+        <p className="mt-6 text-sm text-ink">Negotiation complete.</p>
       )}
     </InteractiveCard>
   );

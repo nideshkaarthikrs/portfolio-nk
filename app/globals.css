@@ -1,64 +1,134 @@
 @import "tailwindcss";
 
+/*
+ * Beneath the surface. Colours follow the time of day: the water stage sets
+ * --day, --water and data-tone on <html> as you scroll (see lib/water/day.ts,
+ * whose tests check the contrast). Old utility names (bone, fog, signal...)
+ * are kept and now mean ink, muted and signal for the current light.
+ */
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #05252b; }
+@property --muted { syntax: "<color>"; inherits: true; initial-value: #1c4a52; }
+@property --signal { syntax: "<color>"; inherits: true; initial-value: #0a5f6a; }
+@property --inverse { syntax: "<color>"; inherits: true; initial-value: #eaf7f7; }
+@property --panel { syntax: "<color>"; inherits: true; initial-value: rgb(255 255 255 / 0.3); }
+@property --panel-strong { syntax: "<color>"; inherits: true; initial-value: rgb(255 255 255 / 0.46); }
+
 :root {
-  --color-midnight: #000000;
-  --color-deep: #0a0a0a;
-  --color-deep-raised: #121212;
-  --color-bone: #ffffff;
-  --color-fog: #9a9a9a;
-  --color-signal: #57d9ff;
-  --color-brass: #57d9ff;
+  --water: #8fdcd6;
+  --day: 0;
+  --accent: #ff6a3d;
+  --on-accent: #05252b;
 
-  --color-status-live: #6fcf97;
-  --color-status-dev: var(--color-signal);
-  --color-status-concept: var(--color-fog);
+  --ink: #05252b;
+  --muted: #1c4a52;
+  --signal: #0a5f6a;
+  --inverse: #eaf7f7;
+  --panel: rgb(255 255 255 / 0.3);
+  --panel-strong: rgb(255 255 255 / 0.46);
 
-  --background: var(--color-midnight);
-  --foreground: var(--color-bone);
+  --color-status-live: var(--accent);
+  --color-status-dev: var(--signal);
+  --color-status-concept: var(--muted);
+
+  transition:
+    --ink 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    --muted 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    --signal 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    --inverse 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    --panel 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    --panel-strong 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-tone="light"] {
+  --ink: #eaf7f7;
+  --muted: #b8dade;
+  --signal: #8ff3ea;
+  --inverse: #05252b;
+  --panel: rgb(2 22 28 / 0.42);
+  --panel-strong: rgb(2 22 28 / 0.6);
 }
 
 @theme inline {
-  --color-midnight: var(--color-midnight);
-  --color-deep: var(--color-deep);
-  --color-deep-raised: var(--color-deep-raised);
-  --color-bone: var(--color-bone);
-  --color-fog: var(--color-fog);
-  --color-signal: var(--color-signal);
-  --color-brass: var(--color-brass);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-water: var(--water);
+
+  /* Old names, new meanings. */
+  --color-bone: var(--ink);
+  --color-fog: var(--muted);
+  --color-signal: var(--signal);
+  --color-brass: var(--signal);
+  --color-midnight: var(--inverse);
+  --color-deep: var(--panel);
+  --color-deep-raised: var(--panel-strong);
   --color-status-live: var(--color-status-live);
   --color-status-dev: var(--color-status-dev);
   --color-status-concept: var(--color-status-concept);
 
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-background: var(--water);
+  --color-foreground: var(--ink);
 
-  --font-display: var(--font-fraunces);
+  --font-display: var(--font-zodiak);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
+html {
+  background: var(--water);
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
+  color: var(--ink);
   font-family: var(--font-sans);
 }
 
 ::selection {
-  background: var(--color-signal);
-  color: var(--color-midnight);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .font-display {
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
 
 .glass-panel {
-  background: var(--color-deep);
+  background: var(--panel-strong);
+  backdrop-filter: blur(14px) saturate(1.2);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-signal);
-  outline-offset: 2px;
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* The still water: what reduced motion, no WebGL and the first paint see. */
+.water-still {
+  background:
+    radial-gradient(70% 60% at 72% 30%, rgb(255 255 255 / calc(0.32 * (1 - var(--day)))), transparent 70%),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--ink) 7%, transparent) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink) 7%, transparent) 0 1px, transparent 1px 28px),
+    var(--water);
+}
+
+/* Pill floats: the primary actions bob on the water. */
+.float-btn {
+  box-shadow: 0 10px 22px -12px rgb(2 22 28 / 0.55);
+  transition:
+    translate 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 300ms,
+    color 300ms;
+}
+.float-btn:hover {
+  translate: 0 2px;
+  box-shadow: 0 4px 10px -6px rgb(2 22 28 / 0.6);
+}
+.float-btn:active {
+  translate: 0 4px;
+  box-shadow: 0 1px 4px -2px rgb(2 22 28 / 0.6);
 }
 
 @keyframes replay-in {
@@ -74,31 +144,6 @@ body {
 
 .replay-item {
   animation: replay-in 300ms ease-out;
-}
-
-.cta-shine {
-  position: relative;
-  overflow: hidden;
-}
-
-.cta-shine::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.6) 50%, transparent 70%);
-  transform: translateX(-120%);
-  animation: cta-shine 4.5s ease-in-out 1.6s infinite;
-  pointer-events: none;
-}
-
-@keyframes cta-shine {
-  0%,
-  70% {
-    transform: translateX(-120%);
-  }
-  100% {
-    transform: translateX(120%);
-  }
 }
 
 @keyframes marquee {
@@ -127,10 +172,6 @@ body {
   .marquee-track,
   .animate-pulse {
     animation: none;
-  }
-
-  .cta-shine::after {
-    display: none;
   }
 }
 

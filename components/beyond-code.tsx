@@ -19,7 +19,7 @@ export function BeyondCode() {
       <div className="mt-10 grid gap-6 sm:grid-cols-3">
         <div className="group h-40 [perspective:1000px]">
           <div className="relative h-full w-full rounded-lg transition-transform duration-500 [transform-style:preserve-3d] group-hover:[transform:rotateY(180deg)]">
-            <div className="absolute inset-0 flex flex-col justify-between rounded-lg border border-white/10 p-6 [backface-visibility:hidden]">
+            <div className="absolute inset-0 flex flex-col justify-between rounded-lg border border-bone/10 p-6 [backface-visibility:hidden]">
               <h3 className="font-display text-lg text-bone">Card magic</h3>
               <p className="text-sm text-fog">Hover the card.</p>
             </div>
@@ -32,7 +32,7 @@ export function BeyondCode() {
         {staticItems.map((item) => (
           <InteractiveCard
             key={item.title}
-            className="flex h-40 flex-col justify-between rounded-lg border border-white/10 bg-deep/60 p-6"
+            className="flex h-40 flex-col justify-between rounded-lg border border-bone/10 bg-deep/60 p-6"
           >
             <h3 className="font-display text-lg text-bone">{item.title}</h3>
             <p className="text-sm text-fog">{item.description}</p>

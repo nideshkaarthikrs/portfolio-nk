@@ -30,12 +30,12 @@ export function FlagshipPanel({
         id={`work-${project.slug}`}
         href={`/work/${project.slug}`}
         style={{ transitionDelay: revealed ? `${index * 100}ms` : "0ms" }}
-        className={`group relative grid scroll-mt-24 gap-8 rounded-lg border border-white/5 p-6 transition-all duration-700 ease-out lg:grid-cols-2 lg:items-center lg:gap-12 ${
+        className={`group relative grid scroll-mt-24 gap-8 rounded-lg border border-bone/5 p-6 transition-all duration-700 ease-out lg:grid-cols-2 lg:items-center lg:gap-12 ${
           revealed ? "translate-y-0 opacity-100" : "translate-y-10 opacity-0"
         }`}
       >
         <div className={`relative flex flex-col gap-4 ${reversed ? "lg:order-2" : ""}`}>
-          <span className="font-mono text-xs tracking-[0.2em] text-fog/70">
+          <span className="font-mono text-xs tracking-[0.2em] text-fog">
             {String(index + 1).padStart(2, "0")} — FLAGSHIP
           </span>
           <StatusTag status={project.status} />
@@ -53,7 +53,7 @@ export function FlagshipPanel({
           />
         ) : project.image ? (
           <div
-            className={`relative aspect-video w-full overflow-hidden rounded-lg border border-white/10 ${
+            className={`relative aspect-video w-full overflow-hidden rounded-lg border border-bone/10 ${
               reversed ? "lg:order-1" : ""
             }`}
           >

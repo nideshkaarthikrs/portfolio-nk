@@ -34,7 +34,7 @@ const STARS = Array.from({ length: 36 }, (_, i) => ({
 
 export function CsnVisual({ className = "" }: { className?: string }) {
   return (
-    <div className={`overflow-hidden rounded-lg border border-white/10 bg-deep ${className}`}>
+    <div className={`overflow-hidden rounded-lg border border-bone/10 bg-deep ${className}`}>
       <svg
         viewBox="0 0 640 360"
         role="img"

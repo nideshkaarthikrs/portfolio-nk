@@ -18,13 +18,13 @@ export function Contact() {
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
             <MagneticButton
               href={socialLinks.bookACall}
-              className="cta-shine inline-block rounded bg-signal px-6 py-3 text-sm font-medium text-midnight transition-opacity hover:opacity-90"
+              className="float-btn inline-flex min-h-12 items-center rounded-full bg-accent px-7 text-base font-medium text-on-accent"
             >
               Book a call
             </MagneticButton>
             <Link
               href={socialLinks.email}
-              className="rounded border border-white/15 bg-midnight/60 px-6 py-3 text-sm font-medium text-bone transition-colors hover:border-signal hover:text-signal"
+              className="rounded border border-bone/15 bg-midnight/60 px-6 py-3 text-sm font-medium text-bone transition-colors hover:border-signal hover:text-signal"
             >
               Email
             </Link>

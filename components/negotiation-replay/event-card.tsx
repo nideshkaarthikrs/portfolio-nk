@@ -1,8 +1,8 @@
 import { NegotiationEvent } from "@/components/negotiation-replay/types";
 
 const typeAccent: Record<NegotiationEvent["type"], string> = {
-  offer: "border-white/10",
-  counter: "border-white/10",
+  offer: "border-bone/10",
+  counter: "border-bone/10",
   check: "border-signal/30",
   revised: "border-signal/40",
   blocked: "border-brass/60",
@@ -17,8 +17,8 @@ const typeLabelColor: Record<NegotiationEvent["type"], string> = {
   check: "text-signal",
   revised: "text-signal",
   blocked: "text-brass",
-  agreement: "text-status-live",
-  settlement: "text-status-live",
+  agreement: "text-ink",
+  settlement: "text-ink",
   audit: "text-fog",
 };
 

@@ -28,7 +28,7 @@ function MarqueeHalf({ hidden }: { hidden?: boolean }) {
 
 export function ShippedFor() {
   return (
-    <section className="border-y border-white/5 bg-deep/40">
+    <section className="border-y border-bone/5 bg-deep/40">
       <div className="mx-auto flex max-w-6xl items-center gap-8 px-6 py-8">
         <p className="shrink-0 font-mono text-xs tracking-[0.2em] text-signal">SHIPPED FOR</p>
         <div className="marquee-mask min-w-0 flex-1 overflow-hidden">

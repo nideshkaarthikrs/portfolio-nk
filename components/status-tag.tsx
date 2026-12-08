@@ -1,14 +1,17 @@
 import { ProjectStatus, statusLabel } from "@/lib/projects";
 
-const colorClass: Record<ProjectStatus, string> = {
-  live: "text-status-live",
-  prototype: "text-status-live",
-  "in-development": "text-status-dev",
-  concept: "text-status-concept",
+const dotClass: Record<ProjectStatus, string> = {
+  live: "bg-accent",
+  prototype: "bg-accent",
+  "in-development": "bg-signal",
+  concept: "border border-muted",
 };
 
 export function StatusTag({ status }: { status: ProjectStatus }) {
   return (
-    <span className={`text-sm ${colorClass[status]}`}>{statusLabel[status]}</span>
+    <span className="inline-flex items-center gap-2 text-sm text-ink">
+      <span aria-hidden className={`h-2 w-2 rounded-full ${dotClass[status]}`} />
+      {statusLabel[status]}
+    </span>
   );
 }
