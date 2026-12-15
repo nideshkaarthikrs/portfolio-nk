@@ -11,7 +11,7 @@ export const SOLID_STRIDE = 13;
 
 export type Solid = {
   v: Float32Array;
-  i: Uint16Array;
+  i: Uint32Array;
   nv: number;
   ni: number;
   /** Goes up each time it's built anew, so it's only sent to the card then. */
@@ -21,8 +21,9 @@ export type Ink = [number, number, number];
 /** A colour, or one worked out from where on the body it is. */
 export type Paint = Ink | ((u: number, v: number, up: number) => Ink);
 
-export function createSolid(maxVerts = 60000): Solid {
-  return { v: new Float32Array(maxVerts * SOLID_STRIDE), i: new Uint16Array(maxVerts * 6), nv: 0, ni: 0, made: 0 };
+/** Room to start with; it doubles whenever a bigger crowd needs more. */
+export function createSolid(verts = 30000): Solid {
+  return { v: new Float32Array(verts * SOLID_STRIDE), i: new Uint32Array(verts * 6), nv: 0, ni: 0, made: 0 };
 }
 export function clearSolid(s: Solid) {
   s.nv = 0;
@@ -37,7 +38,18 @@ export function sculptor(s: Solid) {
   let ox = 0, oy = 0, k = 1, cs = 1, sn = 0;
   let shine = 0.3, glow = 0;
 
-  const room = (verts: number, tris: number) => (s.nv + verts) * SOLID_STRIDE <= s.v.length && s.ni + tris * 3 <= s.i.length && s.nv + verts < 65535;
+  const room = (verts: number, tris: number) => {
+    while ((s.nv + verts) * SOLID_STRIDE > s.v.length) {
+      const v = new Float32Array(s.v.length * 2);
+      v.set(s.v);
+      s.v = v;
+    }
+    while (s.ni + tris * 3 > s.i.length) {
+      const i = new Uint32Array(s.i.length * 2);
+      i.set(s.i);
+      s.i = i;
+    }
+  };
   const put = (x: number, y: number, z: number, nx: number, ny: number, nz: number, c: Ink, u: number, v: number) => {
     const o = s.nv++ * SOLID_STRIDE, a = s.v;
     a[o] = ox + (x * cs - y * sn) * k;
@@ -86,7 +98,8 @@ export function sculptor(s: Solid) {
     /** A limb along x,y,z points, each with its own thickness, closed at both ends. */
     tube(pts: number[], radii: number[], paint: Paint, sides = 8) {
       const n = radii.length;
-      if (n < 2 || !room((n + 2) * (sides + 1), (n + 1) * sides * 2)) return;
+      if (n < 2) return;
+      room((n + 2) * (sides + 1), (n + 1) * sides * 2);
       const base = s.nv;
       let nx = 0, ny = 0, nz = 0, long = 0;
       for (let row = -1; row <= n; row++) {
@@ -130,7 +143,7 @@ export function sculptor(s: Solid) {
 
     /** An egg: centre, three radii, turned about z by `turn`. */
     blob(x: number, y: number, z: number, rx: number, ry: number, rz: number, paint: Paint, turn = 0, rings = 8, sides = 12) {
-      if (!room((rings + 1) * (sides + 1), rings * sides * 2)) return;
+      room((rings + 1) * (sides + 1), rings * sides * 2);
       const base = s.nv, c = Math.cos(turn), q = Math.sin(turn);
       for (let i = 0; i <= rings; i++) {
         const p = (i / rings) * Math.PI, sp = Math.sin(p), cp = Math.cos(p);
@@ -150,7 +163,7 @@ export function sculptor(s: Solid) {
 
     /** Any surface: (u, v) in 0..1 to a point. Normals are worked out from it. */
     sheet(nu: number, nv: number, at: (u: number, v: number) => Ink, paint: Paint, wraps = false) {
-      if (!room((nu + 1) * (nv + 1), nu * nv * 2)) return;
+      room((nu + 1) * (nv + 1), nu * nv * 2);
       const base = s.nv, pts: Ink[] = [];
       for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) pts.push(at(i / nu, j / nv));
       const p = (i: number, j: number) => pts[i * (nv + 1) + j];

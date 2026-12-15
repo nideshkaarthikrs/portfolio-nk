@@ -38,4 +38,15 @@ describe("the seabed's residents, in the round", () => {
       expect(s.nv).toBeLessThan(45000);
     }
   });
+
+  it("leaves nobody half built, however big the window", () => {
+    const f = createFloor(3840, 9000, 2400), small = createSolid(500), large = createSolid(200000);
+    for (const top of [0, 1500, 4000]) {
+      sculptFloor(small, f, top, 2400, 3);
+      sculptFloor(large, f, top, 2400, 3);
+      expect(large.nv).toBeGreaterThan(40000);
+      expect([small.nv, small.ni]).toEqual([large.nv, large.ni]);
+      expect(small.v.slice(0, 13 * 2000)).toEqual(large.v.slice(0, 13 * 2000));
+    }
+  });
 });

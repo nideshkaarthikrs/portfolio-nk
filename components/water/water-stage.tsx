@@ -83,7 +83,7 @@ export function WaterStage() {
     if (!canvas) return;
     const still = reduced;
     const phone = window.matchMedia("(max-width: 767px), (pointer: coarse)").matches;
-    const engine: WaterEngine | null = createWater(canvas, { grid: phone ? 256 : 512, maxDpr: phone ? 1.25 : 1.5, samples: phone ? 2 : 4 });
+    const engine: WaterEngine | null = createWater(canvas, { grid: phone ? 256 : 512, maxDpr: phone ? 1.25 : 1.5, samples: phone ? 2 : 4, still });
     if (!engine) return;
     engine.resize();
 
@@ -127,15 +127,20 @@ export function WaterStage() {
     };
 
     // ---- the animals --------------------------------------------------------
-    let animals: Animal[] = cast(engine.width, engine.height);
     const inkCanvas = document.createElement("canvas");
     const ictx = inkCanvas.getContext("2d")!;
     const world: World = { W: engine.width, H: engine.height, t: 0, avoid: [], stir: null };
-    // Let them settle into a natural spread before the first frame.
-    for (let i = 0; i < 180; i++) {
-      world.t = i * STEP;
-      swim(animals, world, STEP);
-    }
+    // Let them settle into a natural spread before the first frame, and if
+    // that's the only frame, long enough to swim clear of the words.
+    const newCast = () => {
+      const fish = cast(engine.width, engine.height);
+      if (still) readTextBoxes();
+      for (let i = 0; i < (still ? 900 : 180); i++) {
+        world.t = i * STEP;
+        swim(fish, world, STEP);
+      }
+      return fish;
+    };
 
     // ---- the dolphins ---------------------------------------------------------
     const podWorld: PodWorld = { W: engine.width, H: engine.height, t: 0, avoid: [], scrolling: false };
@@ -246,6 +251,8 @@ export function WaterStage() {
       }
       podWorld.avoid = solid.length ? avoid.concat(solid) : avoid;
     };
+
+    let animals: Animal[] = newCast();
 
     // Shadows of what floats on the surface: the hero's words and buttons.
     const drawShadows = () => {
@@ -430,7 +437,8 @@ export function WaterStage() {
       resizeTimer = window.setTimeout(() => {
         if (disposed) return;
         paintBed();
-        if (Math.abs(animals.length - cast(engine.width, engine.height).length) > 2) animals = cast(engine.width, engine.height);
+        if (Math.abs(animals.length - cast(engine.width, engine.height).length) > 2) animals = newCast();
+        maskDirty = true;
       }, 200);
     };
     const ro = new ResizeObserver(onResize);
@@ -439,13 +447,19 @@ export function WaterStage() {
     let bedTimer = 0;
     const pageRo = new ResizeObserver(() => {
       window.clearTimeout(bedTimer);
-      bedTimer = window.setTimeout(() => !disposed && paintBed(), 250);
+      bedTimer = window.setTimeout(() => {
+        if (disposed) return;
+        paintBed();
+        maskDirty = true;
+      }, 250);
     });
     pageRo.observe(document.body);
 
     const onLost = (e: Event) => {
       e.preventDefault();
       cancelFrame(tick);
+      // From here the page's colours follow the scroll directly.
+      easingRef.current = false;
       setLive(false);
     };
     canvas.addEventListener("webglcontextlost", onLost);

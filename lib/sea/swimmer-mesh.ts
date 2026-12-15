@@ -498,43 +498,27 @@ export const KINDS = ["shark", "ray", "turtle", "parrot", "lion", "puffer", "ang
 export type SwimmerMesh = {
   vertices: Float32Array;
   indices: Uint16Array;
-  /** Where each kind's triangles are, and the vertex they count from. */
-  ranges: Record<Kind, { start: number; count: number; base: number }>;
-  /** The jellyfish's last triangles are only its halo: no shadow, no day. */
+  /** How many of the last indices are only a jellyfish's halo: no shadow, no day. */
   halo: number;
 };
 
-export function buildSwimmers(): SwimmerMesh {
-  const s = createSolid(20000);
-  const all: Float32Array[] = [], tris: Uint16Array[] = [];
-  const ranges = {} as SwimmerMesh["ranges"];
-  let start = 0, base = 0;
-  for (const kind of KINDS) {
-    s.nv = s.ni = 0;
-    const m = sculptor(s), tags: [number, number, number, Ink][] = [];
-    BUILDS[kind](m, (part, hinge, make) => {
-      const from = s.nv;
-      make();
-      tags.push([from, s.nv, PART[part], hinge]);
-    });
-    const v = new Float32Array(s.nv * SWIMMER_STRIDE);
-    for (let i = 0; i < s.nv; i++) {
-      const a = i * SOLID_STRIDE, b = i * SWIMMER_STRIDE, k = s.v;
-      v.set([k[a] / 100, k[a + 1] / 100, k[a + 2] / 100, 0, k[a + 3], k[a + 4], k[a + 5], k[a + 9], k[a + 6], k[a + 7], k[a + 8], k[a + 10]], b);
-    }
-    for (const [from, to, part, hinge] of tags)
-      for (let i = from; i < to; i++) {
-        v[i * SWIMMER_STRIDE + 3] = part;
-        v.set(part === PART.trail ? hinge : hinge.map((x) => x / 100), i * SWIMMER_STRIDE + 12);
-      }
-    all.push(v);
-    tris.push(s.i.slice(0, s.ni));
-    ranges[kind] = { start, count: s.ni, base };
-    start += s.ni;
-    base += s.nv;
+export function buildSwimmer(kind: Kind): SwimmerMesh {
+  const s = createSolid(12000);
+  const tags: [number, number, number, Ink][] = [];
+  BUILDS[kind](sculptor(s), (part, hinge, make) => {
+    const from = s.nv;
+    make();
+    tags.push([from, s.nv, PART[part], hinge]);
+  });
+  const v = new Float32Array(s.nv * SWIMMER_STRIDE), k = s.v;
+  for (let i = 0; i < s.nv; i++) {
+    const a = i * SOLID_STRIDE;
+    v.set([k[a] / 100, k[a + 1] / 100, k[a + 2] / 100, 0, k[a + 3], k[a + 4], k[a + 5], k[a + 9], k[a + 6], k[a + 7], k[a + 8], k[a + 10]], i * SWIMMER_STRIDE);
   }
-  const vertices = new Float32Array(base * SWIMMER_STRIDE), indices = new Uint16Array(start);
-  all.forEach((v, i) => vertices.set(v, ranges[KINDS[i]].base * SWIMMER_STRIDE));
-  tris.forEach((t, i) => indices.set(t, ranges[KINDS[i]].start));
-  return { vertices, indices, ranges, halo: HALO[0] * HALO[1] * 6 };
+  for (const [from, to, part, hinge] of tags)
+    for (let i = from; i < to; i++) {
+      v[i * SWIMMER_STRIDE + 3] = part;
+      v.set(part === PART.trail ? hinge : hinge.map((x) => x / 100), i * SWIMMER_STRIDE + 12);
+    }
+  return { vertices: v, indices: Uint16Array.from(s.i.subarray(0, s.ni)), halo: kind === "jelly" ? HALO[0] * HALO[1] * 6 : 0 };
 }

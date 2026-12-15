@@ -89,14 +89,12 @@ body {
    * halo in the opposite tone (light behind dark ink, dark behind light),
    * crisp at the glyph edge and fading within a few pixels. No boxes.
    */
-  text-shadow:
-    0 0 1px var(--inverse),
-    0 0 1px var(--inverse),
-    0 0 2px var(--inverse),
-    0 0 3px var(--inverse),
+  --halo-text:
+    0 0 1px var(--inverse), 0 0 1px var(--inverse), 0 0 2px var(--inverse), 0 0 3px var(--inverse),
     0 0 5px color-mix(in srgb, var(--inverse) 85%, transparent),
     0 0 9px color-mix(in srgb, var(--inverse) 55%, transparent),
     0 0 18px color-mix(in srgb, var(--inverse) 30%, transparent);
+  text-shadow: var(--halo-text);
 }
 
 /* Display type: the same halo, scaled to the letters. */
@@ -109,6 +107,11 @@ h3,
     0 0 0.03em color-mix(in srgb, var(--inverse) 85%, transparent),
     0 0 0.08em color-mix(in srgb, var(--inverse) 50%, transparent),
     0 0 0.22em color-mix(in srgb, var(--inverse) 28%, transparent);
+}
+
+/* Set small, the scaled halo all but vanishes: there it takes the text's. */
+:where(.text-lg, .text-xl).font-display {
+  text-shadow: var(--halo-text);
 }
 
 /* Text on its own solid ground needs no halo. */

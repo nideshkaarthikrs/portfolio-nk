@@ -120,4 +120,16 @@ describe("the seabed's residents", () => {
     run(f, 10, { x: W / 2, y: H / 2 });
     expect(JSON.stringify(low)).toBe(before);
   });
+
+  it("can't be chased off the sand", () => {
+    const f = createFloor(W, 3000, H);
+    for (const kind of ["crab", "octopus"]) {
+      const d = f.dwellers.find((x) => x.kind === kind)!;
+      for (let i = 0; i < 60 * 90; i++) {
+        // Always from below, so it only ever runs up.
+        stepFloor(f, { t: i / 60, top: d.y - H / 2, H, W, stir: { x: d.x, y: d.y + 40, age: 0 } }, 1 / 60);
+        expect(d.y).toBeGreaterThan(0);
+      }
+    }
+  });
 });

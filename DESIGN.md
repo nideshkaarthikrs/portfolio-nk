@@ -140,7 +140,8 @@ Phones get about half.
   always opens with a crab, a seahorse and a clam in clear water. Bodies are rebuilt 30 times a second
   (`floor-solid.ts`), because legs, arms and tails change shape.
 - **Swimmers** (`swimmer-mesh.ts`) are built once, sent to the graphics card once, and bent along their
-  spines there. Each kind is one instanced draw. Varieties turn the same paint round the colour wheel.
+  spines there. They are modelled one kind a frame while the sea fades in, so phones start quickly. Each
+  kind is one instanced draw. Varieties turn the same paint round the colour wheel.
 - **Nobody panics forever:** after a fright they're too tired to be frightened again for a few seconds.
 - **Jellyfish glow** by being sent brighter than they are solid; RENDER lets that light through undimmed.
 - **Three speeds:** still (clam, starfish, seahorse), slow (jellyfish, lionfish, the big ones), quick

@@ -174,14 +174,14 @@ export function createFloorPass(gl: WebGL2RenderingContext, link: (vs: string, f
         gl.useProgram(p);
         gl.bindVertexArray(vao);
         gl.uniform4fv(u.uShade, shade);
-        gl.drawElements(gl.TRIANGLES, s.ni, gl.UNSIGNED_SHORT, 0);
+        gl.drawElements(gl.TRIANGLES, s.ni, gl.UNSIGNED_INT, 0);
         if (over) swimmers!.shadow(over, shade, alpha);
       });
       gl.disable(gl.BLEND);
       gl.useProgram(p);
       gl.bindVertexArray(vao);
       gl.uniform4f(u.uShade, 0, 0, 0, 0);
-      gl.drawElements(gl.TRIANGLES, s.ni, gl.UNSIGNED_SHORT, 0);
+      gl.drawElements(gl.TRIANGLES, s.ni, gl.UNSIGNED_INT, 0);
       if (over) swimmers!.bodies(over, night > 0);
       layer.end(tex);
       gl.bindVertexArray(null);

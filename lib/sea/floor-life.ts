@@ -182,6 +182,7 @@ function startle(f: Floor, d: Dweller, s: { x: number; y: number }, W: number) {
   d.state = "flee";
   d.clock = 0;
   if (d.kind !== "crab" && d.kind !== "octopus") return;
+  const end = Math.max(f.bands * BAND, d.y);
   const away = Math.hypot(d.x - s.x, d.y - s.y) < 2 ? roll(d) * TAU : Math.atan2(d.y - s.y, d.x - s.x);
   if (d.kind === "crab") {
     const run = 130 + 70 * roll(d);
@@ -189,14 +190,14 @@ function startle(f: Floor, d: Dweller, s: { x: number; y: number }, W: number) {
     // Cornered at the side of the sea: the other way.
     if (x < 30 || x > W - 30) x = d.x - Math.cos(away) * run;
     d.toX = clamp(x, 30, W - 30);
-    d.toY = d.y + Math.sin(away) * run * 0.6;
+    d.toY = clamp(d.y + Math.sin(away) * run * 0.6, 30, end);
     if (Math.hypot(d.toX - d.x, d.toY - d.y) < 110) d.toX = d.x + (d.x > W / 2 ? -run : run);
     return;
   }
   f.puffs.push({ x: d.x, y: d.y, age: 0, size: d.size });
   let best = Infinity;
   d.toX = clamp(d.x + Math.cos(away) * 200, 40, W - 40);
-  d.toY = d.y + Math.sin(away) * 160;
+  d.toY = clamp(d.y + Math.sin(away) * 160, 40, end);
   if (Math.hypot(d.toX - d.x, d.toY - d.y) < 100) d.toX = d.x + (d.x > W / 2 ? -180 : 180);
   for (const c of f.corals) {
     if (c.kind !== "rock" || c.x < 40 || c.x > W - 40) continue;
@@ -240,7 +241,7 @@ function crab(d: Dweller, W: number, dt: number) {
     const go = 40 + 80 * roll(d), side = roll(d) < 0.5 ? -1 : 1, a = d.a + (roll(d) - 0.5) * 0.7;
     for (const k of [side, -side]) {
       d.toX = clamp(d.x + Math.cos(a) * go * k, 24, W - 24);
-      d.toY = d.y + Math.sin(a) * go * k;
+      d.toY = Math.max(d.y + Math.sin(a) * go * k, 24);
       if (Math.hypot(d.toX - d.homeX, d.toY - d.homeY) < 160) break;
       [d.toX, d.toY] = [d.homeX, d.homeY];
     }

@@ -1,21 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { buildSwimmers, PART, KINDS, SWIMMER_STRIDE } from "./swimmer-mesh";
+import { buildSwimmer, PART, KINDS, SWIMMER_STRIDE } from "./swimmer-mesh";
 import { INSTANCE, layOut } from "./swimmers";
 import { cast } from "./swim";
 
-const mesh = buildSwimmers();
+const meshes = new Map(KINDS.map((k) => [k, buildSwimmer(k)]));
 const each = (kind: (typeof KINDS)[number], f: (v: Float32Array) => void) => {
-  const { start, count, base } = mesh.ranges[kind];
-  for (let i = start; i < start + count; i++) {
-    const at = (base + mesh.indices[i]) * SWIMMER_STRIDE;
-    f(mesh.vertices.subarray(at, at + SWIMMER_STRIDE));
-  }
+  const { vertices, indices } = meshes.get(kind)!;
+  for (const i of indices) f(vertices.subarray(i * SWIMMER_STRIDE, (i + 1) * SWIMMER_STRIDE));
 };
 
 describe("the swimmers' bodies", () => {
   it.each(KINDS)("%s is whole, even on both sides, and about a body long", (kind) => {
     let lo = Infinity, hi = -Infinity, left = 0, right = 0, parts = 0;
-    expect(mesh.ranges[kind].count).toBeGreaterThan(300);
+    expect(meshes.get(kind)!.indices.length).toBeGreaterThan(300);
+    expect(meshes.get(kind)!.vertices.length / SWIMMER_STRIDE).toBeLessThan(8000);
     each(kind, (v) => {
       expect(v.every(Number.isFinite)).toBe(true);
       expect(Math.hypot(v[4], v[5], v[6])).toBeCloseTo(1, 2);
@@ -35,9 +33,8 @@ describe("the swimmers' bodies", () => {
   });
 
   it("are light enough to send once", () => {
-    expect(mesh.vertices.length / SWIMMER_STRIDE).toBeLessThan(45000);
-    each("anthias", () => {});
-    expect(mesh.ranges.anthias.count / 3).toBeLessThan(1100);
+    expect([...meshes.values()].reduce((n, m) => n + m.vertices.length / SWIMMER_STRIDE, 0)).toBeLessThan(45000);
+    expect(meshes.get("anthias")!.indices.length / 3).toBeLessThan(1100);
   });
 });
 

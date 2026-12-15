@@ -1,5 +1,5 @@
 import { TILT } from "@/lib/sea/dolphins";
-import { buildSwimmers, KINDS, SWIMMER_STRIDE } from "@/lib/sea/swimmer-mesh";
+import { buildSwimmer, KINDS, SWIMMER_STRIDE } from "@/lib/sea/swimmer-mesh";
 import type { Kind } from "@/lib/sea/swim";
 import { INSTANCE, type Shoal } from "@/lib/sea/swimmers";
 import type { Frame } from "./engine";
@@ -118,7 +118,8 @@ void main(){
     p = mix(aHinge.xyz, p, 0.1 + 0.9 * mood);
   }
   if (uPuff > 0.5) {
-    float full = mood * exp(-pow((part > 0.5 && part < 1.5 ? aHinge.x : p.x) - 0.42, 2.0) * 9.0);
+    float q = (part > 0.5 && part < 1.5 ? aHinge.x : p.x) - 0.42;
+    float full = mood * exp(-q * q * 9.0);
     vec2 c = part > 0.5 && part < 1.5 ? aHinge.yz * full : p.yz * full;
     p.yz += c;
   }
@@ -205,49 +206,53 @@ export function createSwimmerPass(gl: WebGL2RenderingContext, link: (vs: string,
   const p = link(VERT, FRAG);
   if (!p) return null;
   const u = Object.fromEntries(["uPx", "uTilt", "uGait", "uPuff", "uNibble", "uShade", "uShadeAlpha", "uDay", "uGlass", "uLight"].map((n) => [n, gl.getUniformLocation(p, n)]));
-  const mesh = buildSwimmers();
-  const vbo = gl.createBuffer(), ibo = gl.createBuffer();
   // Used in turn, so we never write to one the card is still reading.
   const rows = [0, 1, 2].map(() => gl.createBuffer());
   let now = 0;
   const row = INSTANCE * 4;
-  gl.bindVertexArray(null);
-  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-  gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
-  // One set-up per kind: its own vertices, and its own rows.
-  const vaos = new Map<Kind, WebGLVertexArrayObject>();
-  for (const kind of KINDS) {
-    const vao = gl.createVertexArray()!;
+
+  // One set-up per kind: its own body, and its own rows. They're modelled one
+  // a frame while the sea fades in, so a phone isn't held up.
+  const bodies = new Map<Kind, { vao: WebGLVertexArrayObject; vbo: WebGLBuffer; ibo: WebGLBuffer; count: number; halo: number }>();
+  const model = (kind: Kind) => {
+    const mesh = buildSwimmer(kind);
+    const vao = gl.createVertexArray()!, vbo = gl.createBuffer()!, ibo = gl.createBuffer()!;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-    if (!vaos.size) gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    for (let i = 0; i < 4; i++) {
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
+    for (let i = 0; i < 9; i++) {
       gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, SWIMMER_STRIDE * 4, mesh.ranges[kind].base * SWIMMER_STRIDE * 4 + i * 16);
+      if (i < 4) gl.vertexAttribPointer(i, 4, gl.FLOAT, false, SWIMMER_STRIDE * 4, i * 16);
+      else gl.vertexAttribDivisor(i, 1);
     }
-    for (let i = 4; i < 9; i++) {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribDivisor(i, 1);
-    }
-    vaos.set(kind, vao);
-  }
-  gl.bindVertexArray(null);
+    gl.bindVertexArray(null);
+    bodies.set(kind, { vao, vbo, ibo, count: mesh.indices.length, halo: mesh.halo });
+  };
 
-  const draw = (kind: Kind, s: Shoal, less = 0) => {
-    const { first, count } = s.groups[kind];
-    if (!count) return;
-    gl.bindVertexArray(vaos.get(kind)!);
+  const draw = (kind: Kind, s: Shoal, halo: boolean) => {
+    const { first, count } = s.groups[kind], b = bodies.get(kind);
+    if (!count || !b) return;
+    gl.bindVertexArray(b.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, rows[now]);
     for (let i = 0; i < 5; i++) gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, row, first * row + i * 16);
     gl.uniform4fv(u.uGait, GAIT[kind]);
     gl.uniform1f(u.uPuff, kind === "puffer" ? 1 : 0);
     gl.uniform1f(u.uNibble, kind === "parrot" ? 1 : 0);
     gl.uniform1f(u.uGlass, kind === "jelly" ? 1 : 0);
-    gl.drawElementsInstanced(gl.TRIANGLES, mesh.ranges[kind].count - less, gl.UNSIGNED_SHORT, mesh.ranges[kind].start * 2, count);
+    gl.drawElementsInstanced(gl.TRIANGLES, b.count - (halo ? 0 : b.halo), gl.UNSIGNED_SHORT, 0, count);
   };
 
   return {
+    /** Model one more kind, or with `all` whoever is left. */
+    model(all: boolean) {
+      for (const kind of KINDS) {
+        if (bodies.has(kind)) continue;
+        model(kind);
+        if (!all) return;
+      }
+    },
     ready(s: Shoal, f: Frame, css: [number, number]) {
       now = (now + 1) % rows.length;
       gl.bindBuffer(gl.ARRAY_BUFFER, rows[now]);
@@ -263,22 +268,26 @@ export function createSwimmerPass(gl: WebGL2RenderingContext, link: (vs: string,
       gl.useProgram(p);
       gl.uniform4fv(u.uShade, shade);
       gl.uniform1f(u.uShadeAlpha, alpha);
-      for (const kind of KINDS) draw(kind, s, kind === "jelly" ? mesh.halo : 0);
+      for (const kind of KINDS) draw(kind, s, false);
     },
     bodies(s: Shoal, night: boolean) {
       gl.useProgram(p);
       gl.uniform4f(u.uShade, 0, 0, 0, 0);
-      for (const kind of KINDS) if (kind !== "jelly") draw(kind, s);
+      for (const kind of KINDS) if (kind !== "jelly") draw(kind, s, false);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
-      draw("jelly", s, night ? 0 : mesh.halo);
+      draw("jelly", s, night);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     },
     dispose() {
-      for (const b of [vbo, ibo, ...rows]) gl.deleteBuffer(b);
-      for (const v of vaos.values()) gl.deleteVertexArray(v);
+      for (const b of rows) gl.deleteBuffer(b);
+      for (const b of bodies.values()) {
+        gl.deleteBuffer(b.vbo);
+        gl.deleteBuffer(b.ibo);
+        gl.deleteVertexArray(b.vao);
+      }
       gl.deleteProgram(p);
     },
   };

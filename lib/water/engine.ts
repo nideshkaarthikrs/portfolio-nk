@@ -24,7 +24,7 @@ type Target = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number }
 
 export type WaterEngine = NonNullable<ReturnType<typeof createWater>>;
 
-export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; maxDpr: number; samples: number }) {
+export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; maxDpr: number; samples: number; still: boolean }) {
   const gl = canvas.getContext("webgl2", {
     antialias: false,
     alpha: false,
@@ -279,6 +279,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     },
 
     render(f: Frame) {
+      swimmerPass?.model(opts.still);
       const sand = (residents && floorPass?.draw(residents, floorTop, f, [cssW, cssH], swimmerPass, shoal)) ?? NOWHERE;
       const seen = podPass?.draw(pod, spray, f, [cssW, cssH]);
       const unit = Math.min(cssW, cssH);
