@@ -110,6 +110,13 @@ uniform vec3 uLight;
 in vec2 vUv;
 out vec4 frag;
 
+// How strong a colour is: 0 sand and rock, 1 a bright fish. (A ratio, so it
+// holds for premultiplied colour too.)
+float vividness(vec3 c){
+  float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b));
+  return smoothstep(0.2, 0.7, (hi - lo) / max(hi, 0.001));
+}
+
 bool within(vec2 p, vec4 b){ return p.x > b.x && p.y > b.y && p.x < b.z && p.y < b.w; }
 
 float hash(vec2 p){ p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
@@ -202,8 +209,12 @@ void main(){
   float lw = dot(uWater, vec3(0.2126, 0.7152, 0.0722));
   vec3 tint = uWater / max(lw, 0.02) * mix(0.82, 1.0, 1.0 - uDay) * min(lw * 1.45, 1.0);
   float absorb = mix(0.3, 0.5, smoothstep(0.0, 0.5, uDay)) + 0.15 * night;
-  vec3 sandSeen = mix(sand * tint, uWater, absorb);
-  vec3 fishSeen = mix(fish.rgb * tint, uWater * fish.a, absorb * 0.55);
+  // Strong colours come through: tinted like the sand, a red crab would be
+  // brown and every coral the same green.
+  float keep = mix(0.6, 0.35, night), grey = dot(tint, vec3(0.2126, 0.7152, 0.0722));
+  float sv = vividness(sand), fv = vividness(fish.rgb);
+  vec3 sandSeen = mix(sand * mix(tint, vec3(grey), keep * sv), uWater, absorb * (1.0 - 0.4 * sv));
+  vec3 fishSeen = mix(fish.rgb * mix(tint, vec3(grey), keep * fv), uWater * fish.a, absorb * 0.55 * (1.0 - 0.4 * fv));
   vec3 col = sandSeen * (1.0 - fish.a) + fishSeen;
 
   // The dolphins: nearest the surface, so they shade everything below them

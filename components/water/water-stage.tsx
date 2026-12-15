@@ -103,7 +103,6 @@ export function WaterStage() {
     let animals: Animal[] = cast(engine.width, engine.height);
     const castCanvas = document.createElement("canvas");
     const cctx = castCanvas.getContext("2d")!;
-    const castScale = phone ? 0.75 : 0.6;
     const world: World = { W: engine.width, H: engine.height, t: 0, avoid: [], stir: null };
     // Let them settle into a natural spread before the first frame.
     for (let i = 0; i < 180; i++) {
@@ -169,6 +168,8 @@ export function WaterStage() {
     if (process.env.NODE_ENV === "development") Object.assign(window, { __sea: { leap: () => requestLeap(pod), pod: () => pod } });
 
     const drawCast = (day: number) => {
+      // Full size, so the small ones stay sharp, but capped on huge screens.
+      const castScale = Math.min(1, Math.sqrt(2.2e6 / (engine.width * engine.height)));
       const w = Math.max(4, Math.round(engine.width * castScale));
       const h = Math.max(4, Math.round(engine.height * castScale));
       if (castCanvas.width !== w || castCanvas.height !== h) {

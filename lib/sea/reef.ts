@@ -63,12 +63,12 @@ function blob(c: C, x: number, y: number, rad: number, wob: number, r: () => num
 }
 
 const PAL = {
-  brain: ["#c9a45c", "#b98d4e", "#9fb06a"],
-  staghorn: ["#d7a98a", "#b58ac9", "#e3c27a"],
-  table: ["#6fa596", "#8a9f6a", "#7a8fb0"],
-  fan: ["#a0508a", "#c0567a", "#8a5ab0"],
-  anemone: ["#7fcf9a", "#e58ab8", "#b7e07a"],
-  sponge: ["#e08a3a", "#e6c24a", "#d0603e"],
+  brain: ["#e0b04a", "#c7683f", "#8fbf4d"],
+  staghorn: ["#ff8f7a", "#a06be0", "#ffc23d"],
+  table: ["#2fb39a", "#e0709a", "#4c8fe0"],
+  fan: ["#d63a9a", "#ff5470", "#8a4be0"],
+  anemone: ["#4fe08a", "#ff7ac0", "#c8f04a"],
+  sponge: ["#ff7a1f", "#ffcf2e", "#f0483a"],
 };
 const pick = (list: string[], h: number) => list[Math.floor(h * list.length) % list.length];
 
