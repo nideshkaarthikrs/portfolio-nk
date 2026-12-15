@@ -41,7 +41,9 @@ export type Floor = { dwellers: Dweller[]; puffs: Puff[]; corals: Coral[]; bands
 export type FloorWorld = { t: number; top: number; H: number; W: number; stir: { x: number; y: number; age: number } | null };
 
 const BAND = 320;
-const SIZE: Record<DwellerKind, number> = { crab: 44, seahorse: 64, octopus: 96, eels: 110, clam: 72, starfish: 46 };
+/** How far one keeps from the next of its kind, px. */
+const APART: Record<DwellerKind, number> = { crab: 460, seahorse: 520, octopus: 900, eels: 700, clam: 620, starfish: 420 };
+const SIZE: Record<DwellerKind, number> = { crab: 54, seahorse: 64, octopus: 96, eels: 110, clam: 72, starfish: 46 };
 /** How long an ink puff lasts, seconds. */
 export const INK = 1.2;
 const HIDE = 2.5;
@@ -119,7 +121,7 @@ function settle(f: Floor, W: number, band: number) {
     for (let go = 0; go < 24; go++) {
       const pick = r();
       const kind: DwellerKind =
-        pick < 0.24 ? "crab" : pick < 0.44 ? "starfish" : pick < 0.62 ? "seahorse" : pick < 0.74 ? "clam" : pick < 0.86 ? "eels" : late || pick > 0.92 ? "octopus" : "starfish";
+        pick < 0.22 ? "crab" : pick < 0.42 ? "starfish" : pick < 0.56 ? "seahorse" : pick < 0.69 ? "clam" : pick < 0.85 ? "eels" : late || pick > 0.92 ? "octopus" : "starfish";
       let x = W * (0.03 + 0.94 * r()), y = y0 + BAND * r();
       const at = r(), side = r() < 0.5 ? -1 : 1;
       if (kind === "seahorse" || kind === "octopus") {
@@ -130,6 +132,8 @@ function settle(f: Floor, W: number, band: number) {
         x = kind === "octopus" ? c.x + side * c.r * 0.5 : c.x + side * 10;
         y = c.y + (kind === "octopus" ? c.r * 0.35 : -12);
       } else if (at > density(x / W)) continue;
+      // Variety: no two of a kind close enough to be seen side by side.
+      if (f.dwellers.some((d) => d.kind === kind && Math.hypot(d.homeX - x, d.homeY - y) < APART[kind])) continue;
       const free = room(f, x, y);
       if (free.other < 70 * f.scale) continue;
       if (kind === "eels" && (free.centre < 66 || free.coral < 34)) continue;

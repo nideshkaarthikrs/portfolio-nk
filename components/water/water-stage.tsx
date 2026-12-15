@@ -9,7 +9,9 @@ import { easeDay, haloAt, lightAt, scrollToDay, toHex, toneAt, waterAt } from "@
 import { water } from "@/lib/water/bus";
 import { cast, scrollBy, step as swim, type Animal, type Rect, type World } from "@/lib/sea/swim";
 import { createPod, GRAVITY, leaping, podSize, requestLeap, scrollPod, stepPod, type Pod, type PodWorld, type SeaEvent } from "@/lib/sea/dolphins";
+import { createFloor, growFloor, stepFloor, type Floor, type FloorWorld } from "@/lib/sea/floor-life";
 import { paintCast } from "@/lib/sea/paint";
+import { paintFloor } from "@/lib/sea/paint-floor";
 import { createSpray, emit, scrollSpray, shed, stepSpray } from "@/lib/sea/spray";
 import { paintSeabed } from "@/lib/sea/reef";
 
@@ -87,6 +89,9 @@ export function WaterStage() {
 
     // ---- the seabed, painted once (again when the page changes size) ------
     let bedFor = "";
+    // Who lives on it. They're placed along the whole floor and scroll with it.
+    let floor: Floor | null = null;
+    let floorFor = 0;
     const paintBed = () => {
       const vh = engine.height;
       const pageH = document.documentElement.scrollHeight;
@@ -96,8 +101,22 @@ export function WaterStage() {
       bedFor = key;
       const scale = Math.min(phone ? 1 : 0.8, 15000 / h);
       engine.setBed(paintSeabed(engine.width, h, scale), [engine.width, h]);
+      if (floor && floorFor === engine.width) growFloor(floor, engine.width, h);
+      else floor = createFloor(engine.width, h, vh);
+      floorFor = engine.width;
     };
     paintBed();
+    const floorWorld: FloorWorld = { t: 0, top: 0, W: engine.width, H: engine.height, stir: null };
+    const liveOnFloor = () => {
+      if (!floor) return;
+      const { stir } = world;
+      floorWorld.t = time;
+      floorWorld.top = scrollRef.current * PARALLAX;
+      floorWorld.W = engine.width;
+      floorWorld.H = engine.height;
+      floorWorld.stir = stir ? { x: stir.x, y: stir.y + floorWorld.top, age: stir.age } : null;
+      stepFloor(floor, floorWorld, STEP);
+    };
 
     // ---- the animals --------------------------------------------------------
     let animals: Animal[] = cast(engine.width, engine.height);
@@ -165,7 +184,7 @@ export function WaterStage() {
     };
     // How fast the page is moving: nobody starts a leap in a moving sea.
     let pace = 0;
-    if (process.env.NODE_ENV === "development") Object.assign(window, { __sea: { leap: () => requestLeap(pod), pod: () => pod } });
+    if (process.env.NODE_ENV === "development") Object.assign(window, { __sea: { leap: () => requestLeap(pod), pod: () => pod, floor: () => floor } });
 
     const drawCast = (day: number) => {
       // Full size, so the small ones stay sharp, but capped on huge screens.
@@ -179,7 +198,9 @@ export function WaterStage() {
       cctx.setTransform(1, 0, 0, 1, 0, 0);
       cctx.clearRect(0, 0, w, h);
       cctx.setTransform(castScale, 0, 0, castScale, 0, 0);
-      paintCast(cctx, animals, smooth(0.55, 1, day));
+      const night = smooth(0.55, 1, day);
+      if (floor) paintFloor(cctx, floor, scrollRef.current * PARALLAX, engine.height, night, time);
+      paintCast(cctx, animals, night);
       engine.setCast(castCanvas);
     };
 
@@ -351,6 +372,7 @@ export function WaterStage() {
         if (world.stir) world.stir.age += STEP;
         swim(animals, world, STEP);
         swimPod();
+        liveOnFloor();
         acc -= STEP;
         steps++;
       }
