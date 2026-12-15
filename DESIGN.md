@@ -4,6 +4,7 @@ The source of truth for the redesign on branch `complete-redesign`.
 - **Pass 1:** the foundation and the hero.
 - **Pass 2:** the pool floor became a living reef.
 - **Pass 3:** the sea became fully clear behind everything, and text now carries its own halo.
+- **Pass 4:** a pod of dolphins that swims, breathes and leaps.
 - Sections from Work down still have their old layouts, with the new tokens and type applied.
 
 ## Brief
@@ -60,6 +61,7 @@ Screenshot:  The noon hero, "Founder who builds." floating with its letters' sha
 ## The sea (lib/water, lib/sea, components/water)
 - **Passes per frame (`engine.ts`):**
   - **Step:** a wave equation. `b` holds clarity, which stirring adds and which spreads and fades.
+    `a` holds foam, which the dolphins leave and which drifts with the scroll.
   - **Render:** looks down through the surface at the seabed and the animals.
     - **Seabed:** painted once, scrolled at 0.4 of the page, swaying slightly.
     - **Animals:** painted every frame, bent a little less than the sand because they're nearer.
@@ -95,6 +97,27 @@ Screenshot:  The noon hero, "Founder who builds." floating with its letters' sha
   - a 256 grid, DPR capped at 1.25, `touch-pan-y`
   - a smaller school
   - a tap ripples, clears and scatters the fish
+
+## The dolphins (lib/sea/dolphins, dolphin-mesh, spray; lib/water/dolphin-*)
+The only 3D animals: a leap has no arc from straight above, so they can't be painted flat.
+- **Projection:** oblique, `screen = (x, y − z · TILT)` with `TILT` 0.7 and z up out of the water.
+  Anything at the surface lands exactly where the water draws it, so ripples, foam and reef line up.
+  Only height is tilted into view.
+- **Waterline:** each body is split there. The part under it is bent, tinted and lit by RENDER, like
+  the fish. The part above is drawn over the sea, wet and sharp. Same sun and shadow direction as the
+  glint and the fish.
+- **Pod:** two adults and a calf; two adults on phones. They cruise, breathe every 12–20 s, and leap
+  every 14–26 s, sometimes in pairs. The first leap comes about 3–4 s after load.
+- **A leap:** launched at 50°, real gravity for a 2.5 m animal, 2.4 body lengths long. The body lies
+  along the path the nose took, so it arches and goes in nose first. Tails beat up and down.
+- **A leap never crosses content.** Its whole lane must be on screen and 32 px clear of text, images,
+  video and code. If there's no lane, there's no leap. None start while the page scrolls fast.
+- **Splash:** several uneven pushes and foam patches, never one neat ring. Drops are streaks, not
+  dots. Landings scatter the small fish.
+- **Night:** moonlit grey in the air. Foam and spray glow the plankton's teal.
+- **Reduced motion:** the pod holds still underwater. **No WebGL2:** no dolphins.
+- **Cost:** about 0.8 ms a frame on an M4 Pro at 1440 × 900; passes nobody is in are skipped.
+- **In development:** `__sea.leap()` in the console asks for a leap.
 
 ## A clear sea, and every piece of text stays readable
 The sea shows through everything: no panels, no frosted glass, and no haze behind text. Pass 3
