@@ -19,6 +19,8 @@ import { paintSeabed } from "@/lib/sea/reef";
 
 const STEP = 1 / 60;
 const PARALLAX = 0.4;
+/** Seabed built beyond the screen's edges, floor px. */
+const MARGIN = 40;
 /** What's at the surface drifts with this much of the scroll. */
 const SURFACE = 0.5;
 /** What each thing a dolphin does to the water: push, width, foam, its width. Widths in body lengths. */
@@ -95,6 +97,9 @@ export function WaterStage() {
     let floor: Floor | null = null;
     let floorFor = 0;
     const residents = createSolid();
+    /** When, and for which stretch of floor, they were last built. */
+    let builtAt = -1;
+    let builtFor = NaN;
     const paintBed = () => {
       const vh = engine.height;
       const pageH = document.documentElement.scrollHeight;
@@ -193,7 +198,13 @@ export function WaterStage() {
       const top = scrollRef.current * PARALLAX;
       engine.setShoal(layOut(animals, engine.width, engine.height, smooth(0.55, 1, day)));
       if (!floor) return;
-      sculptFloor(residents, floor, top, engine.height, time);
+      // They barely move: thirty times a second is plenty, with enough built
+      // above and below the screen to scroll into meanwhile.
+      if (still || time - builtAt > 1 / 31 || !(Math.abs(top - builtFor) < MARGIN)) {
+        sculptFloor(residents, floor, top - MARGIN, engine.height + MARGIN * 2, time);
+        builtAt = time;
+        builtFor = top;
+      }
       engine.setFloor(residents, top);
       if (!floor.puffs.length) return engine.setInk(null);
       // A cloud needs no detail: a quarter of the size will do.

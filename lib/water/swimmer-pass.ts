@@ -206,7 +206,10 @@ export function createSwimmerPass(gl: WebGL2RenderingContext, link: (vs: string,
   if (!p) return null;
   const u = Object.fromEntries(["uPx", "uTilt", "uGait", "uPuff", "uNibble", "uShade", "uShadeAlpha", "uDay", "uGlass", "uLight"].map((n) => [n, gl.getUniformLocation(p, n)]));
   const mesh = buildSwimmers();
-  const vbo = gl.createBuffer(), ibo = gl.createBuffer(), rows = gl.createBuffer();
+  const vbo = gl.createBuffer(), ibo = gl.createBuffer();
+  // Used in turn, so we never write to one the card is still reading.
+  const rows = [0, 1, 2].map(() => gl.createBuffer());
+  let now = 0;
   const row = INSTANCE * 4;
   gl.bindVertexArray(null);
   gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -230,29 +233,25 @@ export function createSwimmerPass(gl: WebGL2RenderingContext, link: (vs: string,
     vaos.set(kind, vao);
   }
   gl.bindVertexArray(null);
-  let room = 0;
 
-  const draw = (kind: Kind, s: Shoal) => {
+  const draw = (kind: Kind, s: Shoal, less = 0) => {
     const { first, count } = s.groups[kind];
     if (!count) return;
     gl.bindVertexArray(vaos.get(kind)!);
-    gl.bindBuffer(gl.ARRAY_BUFFER, rows);
+    gl.bindBuffer(gl.ARRAY_BUFFER, rows[now]);
     for (let i = 0; i < 5; i++) gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, row, first * row + i * 16);
     gl.uniform4fv(u.uGait, GAIT[kind]);
     gl.uniform1f(u.uPuff, kind === "puffer" ? 1 : 0);
     gl.uniform1f(u.uNibble, kind === "parrot" ? 1 : 0);
     gl.uniform1f(u.uGlass, kind === "jelly" ? 1 : 0);
-    gl.drawElementsInstanced(gl.TRIANGLES, mesh.ranges[kind].count, gl.UNSIGNED_SHORT, mesh.ranges[kind].start * 2, count);
+    gl.drawElementsInstanced(gl.TRIANGLES, mesh.ranges[kind].count - less, gl.UNSIGNED_SHORT, mesh.ranges[kind].start * 2, count);
   };
 
   return {
     ready(s: Shoal, f: Frame, css: [number, number]) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, rows);
-      if (room !== s.data.byteLength) {
-        room = s.data.byteLength;
-        gl.bufferData(gl.ARRAY_BUFFER, room, gl.DYNAMIC_DRAW);
-      }
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.data, 0, s.count * INSTANCE);
+      now = (now + 1) % rows.length;
+      gl.bindBuffer(gl.ARRAY_BUFFER, rows[now]);
+      gl.bufferData(gl.ARRAY_BUFFER, s.data, gl.DYNAMIC_DRAW, 0, s.count * INSTANCE);
       gl.useProgram(p);
       gl.uniform2f(u.uPx, css[0], css[1]);
       gl.uniform1f(u.uTilt, TILT);
@@ -264,21 +263,21 @@ export function createSwimmerPass(gl: WebGL2RenderingContext, link: (vs: string,
       gl.useProgram(p);
       gl.uniform4fv(u.uShade, shade);
       gl.uniform1f(u.uShadeAlpha, alpha);
-      for (const kind of KINDS) draw(kind, s);
+      for (const kind of KINDS) draw(kind, s, kind === "jelly" ? mesh.halo : 0);
     },
-    bodies(s: Shoal) {
+    bodies(s: Shoal, night: boolean) {
       gl.useProgram(p);
       gl.uniform4f(u.uShade, 0, 0, 0, 0);
       for (const kind of KINDS) if (kind !== "jelly") draw(kind, s);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
-      draw("jelly", s);
+      draw("jelly", s, night ? 0 : mesh.halo);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     },
     dispose() {
-      for (const b of [vbo, ibo, rows]) gl.deleteBuffer(b);
+      for (const b of [vbo, ibo, ...rows]) gl.deleteBuffer(b);
       for (const v of vaos.values()) gl.deleteVertexArray(v);
       gl.deleteProgram(p);
     },

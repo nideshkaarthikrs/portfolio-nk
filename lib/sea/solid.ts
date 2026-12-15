@@ -9,17 +9,25 @@
 /** position 3, normal 3, colour 3, shine, glow, skin 2. */
 export const SOLID_STRIDE = 13;
 
-export type Solid = { v: Float32Array; i: Uint16Array; nv: number; ni: number };
+export type Solid = {
+  v: Float32Array;
+  i: Uint16Array;
+  nv: number;
+  ni: number;
+  /** Goes up each time it's built anew, so it's only sent to the card then. */
+  made: number;
+};
 export type Ink = [number, number, number];
 /** A colour, or one worked out from where on the body it is. */
 export type Paint = Ink | ((u: number, v: number, up: number) => Ink);
 
 export function createSolid(maxVerts = 60000): Solid {
-  return { v: new Float32Array(maxVerts * SOLID_STRIDE), i: new Uint16Array(maxVerts * 6), nv: 0, ni: 0 };
+  return { v: new Float32Array(maxVerts * SOLID_STRIDE), i: new Uint16Array(maxVerts * 6), nv: 0, ni: 0, made: 0 };
 }
 export function clearSolid(s: Solid) {
   s.nv = 0;
   s.ni = 0;
+  s.made++;
 }
 
 const TAU = Math.PI * 2;

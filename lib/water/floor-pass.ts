@@ -98,19 +98,48 @@ export function createFloorPass(gl: WebGL2RenderingContext, link: (vs: string, f
   const p = link(VERT, FRAG);
   if (!p) return null;
   const u = Object.fromEntries(["uPx", "uTop", "uTilt", "uShade", "uShadeAlpha", "uDay", "uLight"].map((n) => [n, gl.getUniformLocation(p, n)]));
-  const vao = gl.createVertexArray();
-  const vbo = gl.createBuffer();
-  const ibo = gl.createBuffer();
-  let vRoom = 0, iRoom = 0;
-  gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-  [3, 3, 3, 2, 2].reduce((at, size, i) => {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, size, gl.FLOAT, false, SOLID_STRIDE * 4, at * 4);
-    return at + size;
-  }, 0);
+  // Three sets of buffers, used in turn: writing to one the card is still
+  // drawing from would make everything wait for it.
+  const sets = [0, 1, 2].map(() => {
+    const vao = gl.createVertexArray(), vbo = gl.createBuffer(), ibo = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    [3, 3, 3, 2, 2].reduce((at, size, i) => {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, size, gl.FLOAT, false, SOLID_STRIDE * 4, at * 4);
+      return at + size;
+    }, 0);
+    return { vao, vbo, ibo, room: 0 };
+  });
   gl.bindVertexArray(null);
+  let turn = 0, sent = -1;
+  // Where they all are, in floor space.
+  let around: Box = [Infinity, Infinity, -Infinity, -Infinity];
+  const send = (s: Solid) => {
+    sent = s.made;
+    const set = sets[(turn = (turn + 1) % sets.length)];
+    gl.bindVertexArray(set.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, set.vbo);
+    if (set.room !== s.v.byteLength) {
+      set.room = s.v.byteLength;
+      gl.bufferData(gl.ARRAY_BUFFER, s.v.byteLength, gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, s.i.byteLength, gl.DYNAMIC_DRAW);
+    }
+    // (A length of 0 would mean all of it.)
+    if (s.ni) {
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.v, 0, s.nv * SOLID_STRIDE);
+      gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, s.i, 0, s.ni);
+    }
+    const b: Box = (around = [Infinity, Infinity, -Infinity, -Infinity]);
+    for (let i = 0; i < s.nv; i++) {
+      const o = i * SOLID_STRIDE, x = s.v[o], y = s.v[o + 1], z = s.v[o + 2];
+      b[0] = Math.min(b[0], x - 4);
+      b[1] = Math.min(b[1], y - z * TILT - 4);
+      b[2] = Math.max(b[2], x + z * 0.6 + 4);
+      b[3] = Math.max(b[3], y + z * 0.8 + 4);
+    }
+  };
   const tex = layer.texture();
 
   return {
@@ -119,28 +148,13 @@ export function createFloorPass(gl: WebGL2RenderingContext, link: (vs: string, f
     draw(s: Solid, top: number, f: Frame, css: [number, number], swimmers: SwimmerPass | null, shoal: Shoal | null): Box | null {
       const over = swimmers && shoal?.count ? shoal : null;
       if (!s.ni && !over) return null;
-      const b: Box = over ? [...over.box] : [Infinity, Infinity, -Infinity, -Infinity];
-      for (let i = 0; i < s.nv; i++) {
-        const o = i * SOLID_STRIDE, x = s.v[o], y = s.v[o + 1] - top, z = s.v[o + 2];
-        b[0] = Math.min(b[0], x - 4);
-        b[1] = Math.min(b[1], y - z * TILT - 4);
-        b[2] = Math.max(b[2], x + z * 0.6 + 4);
-        b[3] = Math.max(b[3], y + z * 0.8 + 4);
-      }
+      if (sent !== s.made) send(s);
+      const c = over?.box ?? [Infinity, Infinity, -Infinity, -Infinity];
+      const b: Box = [Math.min(around[0], c[0]), Math.min(around[1] - top, c[1]), Math.max(around[2], c[2]), Math.max(around[3] - top, c[3])];
+      const { vao } = sets[turn];
       if (over) swimmers!.ready(over, f, css);
       gl.useProgram(p);
       gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      if (vRoom !== s.v.byteLength) {
-        [vRoom, iRoom] = [s.v.byteLength, s.i.byteLength];
-        gl.bufferData(gl.ARRAY_BUFFER, vRoom, gl.DYNAMIC_DRAW);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, iRoom, gl.DYNAMIC_DRAW);
-      }
-      // (A length of 0 would mean all of it.)
-      if (s.ni) {
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.v, 0, s.nv * SOLID_STRIDE);
-        gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, s.i, 0, s.ni);
-      }
       gl.uniform2f(u.uPx, css[0], css[1]);
       gl.uniform1f(u.uTop, top);
       gl.uniform1f(u.uTilt, TILT);
@@ -153,9 +167,9 @@ export function createFloorPass(gl: WebGL2RenderingContext, link: (vs: string, f
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       const night = Math.max(0, (f.day - 0.55) / 0.45);
-      const alpha = 0.125 * (1 - night * 0.5);
+      const alpha = 0.2 * (1 - night * 0.5);
       gl.uniform1f(u.uShadeAlpha, alpha);
-      [[0, 0], [0.13, 0.05], [-0.13, 0.04], [0.04, 0.15], [-0.04, -0.14]].forEach(([dx, dy], i) => {
+      [[0.11, 0.06], [-0.11, 0.06], [0, -0.12]].forEach(([dx, dy], i) => {
         const shade: [number, number, number, number] = [0.35 + dx, 0.55 + dy, 0.95 - i * 0.02, 1];
         gl.useProgram(p);
         gl.bindVertexArray(vao);
@@ -168,15 +182,17 @@ export function createFloorPass(gl: WebGL2RenderingContext, link: (vs: string, f
       gl.bindVertexArray(vao);
       gl.uniform4f(u.uShade, 0, 0, 0, 0);
       gl.drawElements(gl.TRIANGLES, s.ni, gl.UNSIGNED_SHORT, 0);
-      if (over) swimmers!.bodies(over);
+      if (over) swimmers!.bodies(over, night > 0);
       layer.end(tex);
       gl.bindVertexArray(null);
       return b;
     },
     dispose() {
-      gl.deleteBuffer(vbo);
-      gl.deleteBuffer(ibo);
-      gl.deleteVertexArray(vao);
+      for (const set of sets) {
+        gl.deleteBuffer(set.vbo);
+        gl.deleteBuffer(set.ibo);
+        gl.deleteVertexArray(set.vao);
+      }
       gl.deleteProgram(p);
     },
   };

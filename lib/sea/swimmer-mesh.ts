@@ -197,7 +197,7 @@ const angel: Build = (m, part) => {
     if (z < 18 && collar < 3.6) c = navy;
     else if (z < 19 && collar < 5) c = sky;
     return c;
-  }, 48, 72);
+  }, 40, 66);
   m.finish(0.25);
   blade(m, (u) => [26 + u * 62, high(26 + u * 62) - 1.5], (u) => [33 + u * 66, high(26 + u * 62) + 5 + 12 * Math.sin(Math.PI * Math.min(u * 0.75 + 0.1, 1)) * (0.5 + u)], (_, v) => (v > 0.82 ? sky : v > 0.35 ? mix(blue, yellow, 0.5 + 0.5 * Math.sin(v * 26)) : blue), 14, 7);
   blade(m, (u) => [46 + u * 42, -deep(46 + u * 42) + 1.5], (u) => [54 + u * 44, -deep(46 + u * 42) - 4 - 12 * Math.sin(Math.PI * Math.min(u * 0.8 + 0.05, 1)) * (0.5 + u)], (_, v) => (v > 0.8 ? sky : mix(navy, blue, 0.5 + 0.5 * Math.sin(v * 22))), 12, 6);
@@ -297,7 +297,7 @@ const puffer: Build = (m, part) => {
       if (Math.cos(sa) > -0.25 && d < sr + 0.7) c = mix(c, spot, smooth(sr + 0.7, sr - 0.4, d));
     }
     return c;
-  }, 44, 60);
+  }, 36, 50);
   m.finish(0.5);
   m.blob(-0.5, 0, -0.5, 3, 4.6, 3.6, mix(gold, ink("#ff9b5e"), 0.5), 0, 6, 10);
   // Prickles, lying flat until it fills with water.
@@ -355,8 +355,8 @@ const ray: Build = (m, part) => {
   for (const up of [1, -1])
     part("wing", [30, 0, 0], () =>
       m.sheet(
-        100,
-        up > 0 ? 34 : 10,
+        up > 0 ? 88 : 40,
+        up > 0 ? 28 : 5,
         (u, v) => {
           const y = (u * 2 - 1) * 55, w = Math.abs(u * 2 - 1), a = lead(w), b = Math.max(rear(w), a + 0.3);
           const thick = (7.5 * Math.exp(-((w / 0.2) ** 2)) + 2.6 * (1 - w)) * Math.sin(Math.PI * v ** 0.75);
@@ -400,7 +400,7 @@ const turtle: Build = (m, part) => {
     return [x, Math.sin(h) * wide * r, 13 * Math.cos((u * Math.PI) / 2) ** 0.85 + 2];
   };
   m.finish(0.75);
-  m.sheet(38, 90, shell, (u, v) => {
+  m.sheet(30, 76, shell, (u, v) => {
     const [x, y] = shell(u, v);
     if (u > 0.86) return Math.sin(v * TAU * 12) > -0.86 ? mix(brown, amber, 0.35) : cream;
     let a = 1e9, b = 1e9, best = plates[0];
@@ -439,6 +439,7 @@ const turtle: Build = (m, part) => {
 
 // ---- jellyfish ---------------------------------------------------------------------
 // Painted pale violet; each one's own colour is turned from this on the card.
+const HALO = [8, 14];
 const jelly: Build = (m, part) => {
   const violet = ink("#a94dff"), pale = ink("#e3b8ff"), rose = ink("#ff3fa4");
   const dome = (u: number, v: number, k = 1): Ink => {
@@ -483,7 +484,7 @@ const jelly: Build = (m, part) => {
   });
   // A soft light around it, seen only at night. (A shine below 0 marks it.)
   m.finish(-1, 1);
-  m.blob(22, 0, 0, 62, 62, 62, violet, 0, 8, 14);
+  m.blob(22, 0, 0, 62, 62, 62, violet, 0, HALO[0], HALO[1]);
 };
 
 const BUILDS: Record<Kind, Build> = {
@@ -499,6 +500,8 @@ export type SwimmerMesh = {
   indices: Uint16Array;
   /** Where each kind's triangles are, and the vertex they count from. */
   ranges: Record<Kind, { start: number; count: number; base: number }>;
+  /** The jellyfish's last triangles are only its halo: no shadow, no day. */
+  halo: number;
 };
 
 export function buildSwimmers(): SwimmerMesh {
@@ -533,5 +536,5 @@ export function buildSwimmers(): SwimmerMesh {
   const vertices = new Float32Array(base * SWIMMER_STRIDE), indices = new Uint16Array(start);
   all.forEach((v, i) => vertices.set(v, ranges[KINDS[i]].base * SWIMMER_STRIDE));
   tris.forEach((t, i) => indices.set(t, ranges[KINDS[i]].start));
-  return { vertices, indices, ranges };
+  return { vertices, indices, ranges, halo: HALO[0] * HALO[1] * 6 };
 }
