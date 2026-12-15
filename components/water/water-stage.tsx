@@ -8,11 +8,14 @@ import { createWater, type WaterEngine } from "@/lib/water/engine";
 import { easeDay, haloAt, lightAt, scrollToDay, toHex, toneAt, waterAt } from "@/lib/water/day";
 import { water } from "@/lib/water/bus";
 import { cast, scrollBy, step as swim, type Animal, type Rect, type World } from "@/lib/sea/swim";
+import { createPod, requestLeap, scrollPod, stepPod, type Pod, type PodWorld } from "@/lib/sea/dolphins";
 import { paintCast } from "@/lib/sea/paint";
 import { paintSeabed } from "@/lib/sea/reef";
 
 const STEP = 1 / 60;
 const PARALLAX = 0.4;
+/** What's at the surface drifts with this much of the scroll. */
+const SURFACE = 0.5;
 
 /** The day the page's scroll asks for. */
 function targetDay(y: number) {
@@ -66,7 +69,7 @@ export function WaterStage() {
     if (!canvas) return;
     const still = reduced;
     const phone = window.matchMedia("(max-width: 767px), (pointer: coarse)").matches;
-    const engine: WaterEngine | null = createWater(canvas, { grid: phone ? 256 : 512, maxDpr: phone ? 1.25 : 1.5 });
+    const engine: WaterEngine | null = createWater(canvas, { grid: phone ? 256 : 512, maxDpr: phone ? 1.25 : 1.5, samples: phone ? 2 : 4 });
     if (!engine) return;
     engine.resize();
 
@@ -99,6 +102,27 @@ export function WaterStage() {
       world.t = i * STEP;
       swim(animals, world, STEP);
     }
+
+    // ---- the dolphins ---------------------------------------------------------
+    const podWorld: PodWorld = { W: engine.width, H: engine.height, t: 0, avoid: [], scrolling: false };
+    const newPod = (): Pod => {
+      const p = createPod(engine.width, engine.height);
+      if (!still) return p;
+      // One still frame: let them swim into view, under the water, and hold.
+      p.nextLeap = Infinity;
+      for (let i = 0; i < 60 * 30; i++) {
+        podWorld.t = i * STEP;
+        stepPod(p, podWorld, STEP);
+        if (i > 60 * 9 && p.dolphins.every((d) => d.phase === "cruise" && d.z < -d.len * 0.2)) break;
+      }
+      return p;
+    };
+    let pod = newPod();
+    engine.setPod(pod.dolphins);
+    // How fast the page is moving: nobody starts a leap in a moving sea.
+    let pace = 0;
+    if (process.env.NODE_ENV === "development") Object.assign(window, { __sea: { leap: () => requestLeap(pod), pod: () => pod } });
+
     const drawCast = (day: number) => {
       const w = Math.max(4, Math.round(engine.width * castScale));
       const h = Math.max(4, Math.round(engine.height * castScale));
@@ -133,6 +157,13 @@ export function WaterStage() {
         avoid.push({ x: b.left, y: b.top, w: b.width, h: b.height });
       }
       world.avoid = avoid;
+      // A leap behind a photo would be lost, so the dolphins mind those too.
+      const solid: Rect[] = [];
+      for (const el of document.querySelectorAll("main img, main video, main pre, main iframe")) {
+        const b = el.getBoundingClientRect();
+        if (b.width > 1 && b.bottom > -40 && b.top < engine.height + 40) solid.push({ x: b.left, y: b.top, w: b.width, h: b.height });
+      }
+      podWorld.avoid = solid.length ? avoid.concat(solid) : avoid;
     };
 
     // Shadows of what floats on the surface: the hero's words and buttons.
@@ -250,7 +281,12 @@ export function WaterStage() {
         return;
       }
 
-      if (dy) scrollBy(animals, dy * (1 - PARALLAX) * 0.6);
+      if (dy) {
+        scrollBy(animals, dy * (1 - PARALLAX) * 0.6);
+        scrollPod(pod, dy * SURFACE);
+      }
+      pace += (Math.abs(dy) / Math.max(dt, 0.001) - pace) * (1 - Math.exp(-dt / 0.12));
+      podWorld.scrolling = pace > 400;
       acc += dt;
       let steps = 0;
       while (acc >= STEP && steps < 3) {
@@ -260,6 +296,8 @@ export function WaterStage() {
         world.t = time;
         if (world.stir) world.stir.age += STEP;
         swim(animals, world, STEP);
+        podWorld.t = time;
+        stepPod(pod, podWorld, STEP);
         acc -= STEP;
         steps++;
       }
@@ -296,12 +334,18 @@ export function WaterStage() {
       engine.resize();
       world.W = engine.width;
       world.H = engine.height;
+      podWorld.W = engine.width;
+      podWorld.H = engine.height;
       maskDirty = true;
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
         if (disposed) return;
         paintBed();
         if (Math.abs(animals.length - cast(engine.width, engine.height).length) > 2) animals = cast(engine.width, engine.height);
+        if (pod.dolphins.length !== (engine.width < 700 ? 2 : 3)) {
+          pod = newPod();
+          engine.setPod(pod.dolphins);
+        }
       }, 200);
     };
     const ro = new ResizeObserver(onResize);

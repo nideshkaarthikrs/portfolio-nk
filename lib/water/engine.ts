@@ -1,3 +1,5 @@
+import type { Dolphin } from "@/lib/sea/dolphins";
+import { createDolphinPass } from "./dolphin-pass";
 import { MAX_CLEAR, MAX_DROPS, RENDER, STEP, VERT } from "./shaders";
 
 /**
@@ -17,7 +19,7 @@ type Target = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number }
 
 export type WaterEngine = NonNullable<ReturnType<typeof createWater>>;
 
-export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; maxDpr: number }) {
+export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; maxDpr: number; samples: number }) {
   const gl = canvas.getContext("webgl2", {
     antialias: false,
     alpha: false,
@@ -39,8 +41,8 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     }
     return s;
   };
-  const link = (fs: string) => {
-    const v = compile(gl.VERTEX_SHADER, VERT);
+  const link = (vs: string, fs: string) => {
+    const v = compile(gl.VERTEX_SHADER, vs);
     const f = compile(gl.FRAGMENT_SHADER, fs);
     if (!v || !f) return null;
     const p = gl.createProgram()!;
@@ -55,8 +57,8 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     }
     return p;
   };
-  const stepP = link(STEP);
-  const drawP = link(RENDER);
+  const stepP = link(VERT, STEP);
+  const drawP = link(VERT, RENDER);
   if (!stepP || !drawP) return null;
 
   const locs = (p: WebGLProgram, names: string[]) =>
@@ -65,6 +67,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
   const du = locs(drawP, [
     "uState", "uBed", "uCast", "uShadow", "uTexel", "uPx", "uRes", "uBedSize", "uTime", "uDay",
     "uScroll", "uParallax", "uTile", "uHasBed", "uHasCast", "uHasShadow", "uWater", "uLight",
+    "uPodUnder", "uPodAir", "uPodShadow", "uHasPod", "uHasPodAir",
   ]);
 
   const texture = (filter: number) => {
@@ -118,6 +121,10 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     if (premultiply) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   };
 
+  // The dolphins. If their pass can't be made, the sea goes on without them.
+  const podPass = createDolphinPass(gl, link, { samples: opts.samples });
+  let pod: Dolphin[] = [];
+
   let cssW = 1;
   let cssH = 1;
 
@@ -145,6 +152,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
         canvas.width = w;
         canvas.height = h;
       }
+      podPass?.resize(w, h);
       const [nw, nh] = gridFor(cssW, cssH);
       if (Math.abs(nw - gw) > 8 || Math.abs(nh - gh) > 8) {
         freeState();
@@ -186,6 +194,10 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       hasShadow = true;
     },
 
+    /** The pod for this frame. */
+    setPod(dolphins: Dolphin[]) {
+      pod = dolphins;
+    },
 
     step() {
       const n = Math.min(drops.length / 4, MAX_DROPS);
@@ -214,6 +226,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     },
 
     render(f: Frame) {
+      const seen = podPass?.draw(pod, f, [cssW, cssH]);
       const unit = Math.min(cssW, cssH);
       gl.useProgram(drawP);
       gl.bindVertexArray(vao);
@@ -227,6 +240,17 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       gl.bindTexture(gl.TEXTURE_2D, shadowTex);
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, castTex);
+      if (podPass) {
+        [podPass.under, podPass.air, podPass.shadow].forEach((tex, i) => {
+          gl.activeTexture(gl.TEXTURE4 + i);
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+        });
+      }
+      gl.uniform1i(du.uPodUnder, 4);
+      gl.uniform1i(du.uPodAir, 5);
+      gl.uniform1i(du.uPodShadow, 6);
+      gl.uniform1f(du.uHasPod, seen?.under ? 1 : 0);
+      gl.uniform1f(du.uHasPodAir, seen?.air ? 1 : 0);
       gl.uniform1i(du.uState, 0);
       gl.uniform1i(du.uBed, 1);
       gl.uniform1i(du.uShadow, 2);
@@ -250,6 +274,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
 
     dispose() {
       freeState();
+      podPass?.dispose();
       for (const t of [bedTex, castTex, shadowTex]) gl.deleteTexture(t);
       gl.deleteVertexArray(vao);
       gl.deleteProgram(stepP);

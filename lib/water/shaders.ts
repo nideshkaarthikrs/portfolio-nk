@@ -68,6 +68,11 @@ uniform sampler2D uState;
 uniform sampler2D uBed;     // the seabed, floor space
 uniform sampler2D uCast;    // the animals, screen space, premultiplied
 uniform sampler2D uShadow;  // r: shadows of what floats on the surface
+uniform sampler2D uPodUnder;   // the dolphins, the part in the water
+uniform sampler2D uPodAir;     // the part out of it
+uniform sampler2D uPodShadow;  // r: their shadow on the sand
+uniform float uHasPod;
+uniform float uHasPodAir;
 uniform vec2 uTexel;
 uniform vec2 uPx;          // viewport, css px
 uniform vec2 uRes;         // drawing buffer, device px
@@ -177,7 +182,20 @@ void main(){
   float absorb = mix(0.3, 0.5, smoothstep(0.0, 0.5, uDay)) + 0.15 * night;
   vec3 sandSeen = mix(sand * tint, uWater, absorb);
   vec3 fishSeen = mix(fish.rgb * tint, uWater * fish.a, absorb * 0.55);
-  vec3 col = (sandSeen * (1.0 - fish.a) + fishSeen) * lit;
+  vec3 col = sandSeen * (1.0 - fish.a) + fishSeen;
+
+  // The dolphins: nearest the surface, so they shade everything below them
+  // and the water takes the least from them.
+  if (uHasPod > 0.5) {
+    float onSand = 0.0;
+    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++)
+      onSand += texture(uPodShadow, (bed + vec2(x, y) * 2.6) / uPx).r;
+    onSand /= 25.0;
+    col *= 1.0 - 0.3 * onSand * (1.0 - night * 0.7);
+    vec4 pod = texture(uPodUnder, (px + bent * 0.7) / uPx);
+    col = col * (1.0 - pod.a) + mix(pod.rgb * tint, uWater * pod.a, absorb * 0.35);
+  }
+  col *= lit;
 
   // Light where the surface focuses it: sun by day, moonlight at night.
   float spike = max(focus - 1.4, 0.0) * 0.7 + net * net * 0.22;
@@ -200,6 +218,12 @@ void main(){
   vec3 H = normalize(vec3(-0.3, 0.45, 0.85) + vec3(0.0, 0.0, 1.0));
   float glint = pow(max(dot(N, H), 0.0), 160.0);
   col += glint * mix(vec3(1.0, 0.98, 0.9), uLight, uDay) * mix(0.9, 0.35, uDay);
+
+  // Whatever of a dolphin is out of the water is in front of all of it.
+  if (uHasPodAir > 0.5) {
+    vec4 pod = texture(uPodAir, px / uPx);
+    col = col * (1.0 - pod.a) + pod.rgb;
+  }
 
   col += (hash(vUv * uRes + fract(uTime)) - 0.5) * 0.012;
   frag = vec4(col, 1.0);
