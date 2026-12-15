@@ -5,6 +5,8 @@ The source of truth for the redesign on branch `complete-redesign`.
 - **Pass 2:** the pool floor became a living reef.
 - **Pass 3:** the sea became fully clear behind everything, and text now carries its own halo.
 - **Pass 4:** a pod of dolphins that swims, breathes and leaps.
+- **Pass 5:** a fuller, more colourful sea: life on the seabed, new swimmers, five dolphins, and
+  every animal modelled in 3D.
 - Sections from Work down still have their old layouts, with the new tokens and type applied.
 
 ## Brief
@@ -64,26 +66,23 @@ Screenshot:  The noon hero, "Founder who builds." floating with its letters' sha
     `a` holds foam, which the dolphins leave and which drifts with the scroll.
   - **Render:** looks down through the surface at the seabed and the animals.
     - **Seabed:** painted once, scrolled at 0.4 of the page, swaying slightly.
-    - **Animals:** painted every frame, bent a little less than the sand because they're nearer.
+    - **Animals:** lit 3D bodies, bent a little less than the sand because they're nearer.
     - **Colour:** everything takes the water's tint. By day that's a lagoon over pale sand; at
       night it's deep blue with glowing jellyfish and plankton.
+    - **Strong colours come through:** the more vivid a colour, the less the water tints it
+      (`vividness`). Sand is nearly neutral, so it stays the same green.
     - **Light:** the focused-light and light-net caustic terms from pass 1 stay.
     - **Shadows:** everything marked `data-float` casts one. Text casts its own letters;
       `"solid"` casts its box. The animals cast shadows on the sand too.
 - **`lib/sea/swim.ts` (pure, tested):** the cast, and how they move.
-  - **Cast:** blue tangs and yellow tangs in two schools, a clownfish pair, a sea turtle, a
-    spotted eagle ray, a reef shark and moon jellyfish.
+  - **Cast:** see "Every animal has a body" below.
   - **Spines:** each animal has a spine that follows its head (the trick from 21st.dev's "Koi
     Pond", reference only).
   - **Movement:** seeded wander, schooling (keep apart, line up, stay together), soft walls just
     off screen, and a slow rise and sink.
   - **Reacting:** small fish dart away from a stir. Everyone steers around blocks of text.
-  - **Scroll:** the cast drifts with it; anything thrown far off returns from another edge.
-- **`lib/sea/paint.ts`:** Canvas2D painting, seen from above.
-  - Bodies bend along the spine with a travelling wave, with fins and tails, shading and a soft
-    ridge light.
-  - Markings per species.
-  - Shadows offset by height above the sand.
+  - **Scroll:** the cast drifts with it. Whoever leaves one end comes back in at the other,
+    schools together, so the sea is never empty at the bottom of the page.
 - **`lib/sea/reef.ts`:** the seabed.
   - A seeded layout of brain, staghorn and table corals, sea fans, anemones, sponges, rocks and
     seagrass. It is dense along the page edges and thin down the middle, where text runs.
@@ -99,15 +98,15 @@ Screenshot:  The noon hero, "Founder who builds." floating with its letters' sha
   - a tap ripples, clears and scatters the fish
 
 ## The dolphins (lib/sea/dolphins, dolphin-mesh, spray; lib/water/dolphin-*)
-The only 3D animals: a leap has no arc from straight above, so they can't be painted flat.
 - **Projection:** oblique, `screen = (x, y − z · TILT)` with `TILT` 0.7 and z up out of the water.
   Anything at the surface lands exactly where the water draws it, so ripples, foam and reef line up.
   Only height is tilted into view.
 - **Waterline:** each body is split there. The part under it is bent, tinted and lit by RENDER, like
   the fish. The part above is drawn over the sea, wet and sharp. Same sun and shadow direction as the
   glint and the fish.
-- **Pod:** two adults and a calf; two adults on phones. They cruise, breathe every 12–20 s, and leap
-  every 14–26 s, sometimes in pairs. The first leap comes about 3–4 s after load.
+- **Pod:** four adults and a calf; two and a calf on phones. They give each other room, breathe
+  every 12–20 s, and leap every 14–26 s: alone, in pairs, or three together where the water is clear
+  enough (rarely beside the hero's words). The first leap comes about 3–4 s after load.
 - **A leap:** launched at 50°, real gravity for a 2.5 m animal, 2.4 body lengths long. The body lies
   along the path the nose took, so it arches and goes in nose first. Tails beat up and down.
 - **A leap never crosses content.** Its whole lane must be on screen and 32 px clear of text, images,
@@ -119,6 +118,36 @@ The only 3D animals: a leap has no arc from straight above, so they can't be pai
 - **Cost:** each pass clears, draws and samples only the box the pod is in, so a large screen costs
   little more than a small one (about 0.2 ms of GPU time at 4K on an M4 Pro).
 - **In development:** `__sea.leap()` in the console asks for a leap.
+
+## Every animal has a body (lib/sea/floor-*, solid, swimmer*; lib/water/floor-pass, swimmer-pass)
+Flat paintings looked like stickers beside the dolphins, so all of them are modelled, with the
+dolphins' camera angle, sun and shadow direction. Only the octopus's ink is painted.
+
+| Where | Who | What they do | When stirred |
+|---|---|---|---|
+| Seabed | crab, starfish | scuttle; creep | claws up, then run; nothing |
+| | seahorse, garden eels | sway | turns away; duck into their holes |
+| | giant clam, octopus | opens and closes; arms curl | snaps shut; flushes, jets off, leaves ink |
+| Schools | blue tangs 12, yellow tangs 10, anthias 22 | stay together, line up | dart |
+| Small groups | parrotfish 3, angelfish 2, butterflyfish 2, clownfish 2 | parrotfish stop to nibble | dart |
+| Alone | lionfish, pufferfish | hover | spreads its plumes; puffs up |
+| Big | turtle, eagle ray, reef shark | cruise | ignore you |
+| Drifting | jellyfish, 5 by day and 4 more at night | pulse | drift off |
+
+Phones get about half.
+- **Seabed animals** (`floor-life.ts`) are placed in bands down the whole page, seeded by band, so a
+  page that grows moves nobody. They live in floor space: `screenY = floorY − scroll × 0.4`. The hero
+  always opens with a crab, a seahorse and a clam in clear water. Bodies are rebuilt 30 times a second
+  (`floor-solid.ts`), because legs, arms and tails change shape.
+- **Swimmers** (`swimmer-mesh.ts`) are built once, sent to the graphics card once, and bent along their
+  spines there. Each kind is one instanced draw. Varieties turn the same paint round the colour wheel.
+- **Nobody panics forever:** after a fright they're too tired to be frightened again for a few seconds.
+- **Jellyfish glow** by being sent brighter than they are solid; RENDER lets that light through undimmed.
+- **Three speeds:** still (clam, starfish, seahorse), slow (jellyfish, lionfish, the big ones), quick
+  (schools, dolphins). Only the quick ones catch the eye from afar.
+- **Cost:** 1.5 ms a frame more than pass 4 at 1440×900, 0.1 ms at phone size (M4 Pro). Buffers are
+  used three in turn: writing to one still being drawn stalls everything.
+- **In development:** `__sea.cast()`, `__sea.floor()` and `__sea.pod()` show who's there.
 
 ## A clear sea, and every piece of text stays readable
 The sea shows through everything: no panels, no frosted glass, and no haze behind text. Pass 3
