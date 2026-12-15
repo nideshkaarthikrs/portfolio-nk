@@ -3,10 +3,9 @@
  * how each animal is holding itself, so legs step, arms curl and the seahorse
  * really turns away. Units are hundredths of the animal's size.
  */
-import { clamp, TAU } from "./brush";
 import type { Dweller, Floor } from "./floor-life";
 import { clearSolid, sculptor, type Ink, type Sculptor, type Solid } from "./solid";
-import { rng } from "./swim";
+import { clamp, rng, TAU } from "./swim";
 
 const ink = (h: string): Ink => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as Ink;
 const mix = (a: Ink, b: Ink, t: number): Ink => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];

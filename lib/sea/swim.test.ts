@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avoidance, cast, scrollBy, step, type Rect } from "./swim";
+import { avoidance, cast, scrollBy, step, type Kind, type Rect } from "./swim";
 
 const W = 1440;
 const H = 900;
@@ -66,5 +66,99 @@ describe("the reef's animals", () => {
     const before = fish.map((f) => f.y);
     scrollBy(fish, 100);
     fish.forEach((f, i) => expect(before[i] - f.y).toBeGreaterThan(40));
+  });
+
+  const count = (w: number, h: number, kind: Kind) => cast(w, h).filter((f) => f.kind === kind).length;
+
+  it("has room for everyone, fewer on phones", () => {
+    const kinds: [Kind, number, number][] = [["anthias", 22, 10], ["parrot", 3, 2], ["angel", 2, 2], ["butterfly", 2, 0], ["lion", 1, 1], ["puffer", 1, 1], ["jelly", 9, 5]];
+    for (const [kind, desk, phone] of kinds) {
+      expect(count(W, H, kind)).toBe(desk);
+      expect(count(390, 844, kind)).toBe(phone);
+    }
+  });
+
+  it("keeps the first animals where they always were", () => {
+    const fish = cast(W, H, 11);
+    expect(fish.slice(0, 30).map((f) => f.kind)).toEqual([...Array(12).fill("tang"), ...Array(10).fill("yellowtang"), "clown", "clown", "turtle", "ray", "shark", "jelly", "jelly", "jelly"]);
+    expect([fish[0].x, fish[0].y, fish[26].x, fish[26].y].map(Math.round)).toEqual([751, 526, 960, 688]);
+  });
+
+  it("puffs up instead of fleeing, then lets it go", () => {
+    const fish = cast(W, H, 11);
+    const p = fish.find((f) => f.kind === "puffer")!;
+    for (let i = 0; i < 120; i++) step(fish, { W, H, t: i / 60, avoid: [], stir: null }, 1 / 60);
+    [p.x, p.y] = [W / 2, H / 2];
+    let most = 0, fastest = 0;
+    for (let i = 0; i < 360; i++) {
+      step(fish, { W, H, t: 2 + i / 60, avoid: [], stir: i < 6 ? { x: p.x + 50, y: p.y, age: 0 } : null }, 1 / 60);
+      most = Math.max(most, p.mood);
+      fastest = Math.max(fastest, p.v);
+    }
+    expect(most).toBeGreaterThan(0.9);
+    expect(p.mood).toBeLessThan(0.1);
+    expect(fastest).toBeLessThan(p.len);
+  });
+
+  it("settles even if the pointer never leaves", () => {
+    const fish = cast(W, H, 11);
+    const f = fish.find((x) => x.kind === "lion")!;
+    let calm = 0, was = true;
+    for (let i = 0; i < 60 * 30; i++) {
+      step(fish, { W, H, t: i / 60, avoid: [], stir: { x: f.x + 20, y: f.y, age: 0 } }, 1 / 60);
+      const now = f.mood < 0.1;
+      if (now && !was) calm++;
+      was = now;
+    }
+    expect(calm).toBeGreaterThanOrEqual(2);
+  });
+
+  it("scatter the bright school and let it gather again", () => {
+    const fish = cast(W, H, 11);
+    const school = fish.filter((f) => f.kind === "anthias");
+    let near = 0, n = 0;
+    for (let i = 0; i < 60 * 60; i++) {
+      step(fish, { W, H, t: i / 60, avoid: [], stir: null }, 1 / 60);
+      if (i < 600) continue;
+      const cx = school.reduce((s, f) => s + f.x, 0) / school.length, cy = school.reduce((s, f) => s + f.y, 0) / school.length;
+      for (const f of school) {
+        n++;
+        if (Math.hypot(f.x - cx, f.y - cy) < f.len * 12) near++;
+      }
+    }
+    expect(near / n).toBeGreaterThan(0.9);
+    const one = school[0];
+    step(fish, { W, H, t: 60, avoid: [], stir: { x: one.x + 10, y: one.y, age: 0 } }, 1 / 60);
+    expect(one.fear).toBeGreaterThan(0);
+  });
+
+  it("the big ones don't care", () => {
+    const fish = cast(W, H, 11);
+    for (const f of fish.filter((x) => ["turtle", "ray", "shark"].includes(x.kind))) {
+      step(fish, { W, H, t: 0, avoid: [], stir: { x: f.x, y: f.y, age: 0 } }, 1 / 60);
+      expect(f.fear).toBe(0);
+    }
+  });
+
+  it("come in from the other side on a long scroll, schools together", () => {
+    const inView = (fish: ReturnType<typeof cast>) => fish.filter((f) => f.y > 0 && f.y < H).length;
+    for (const way of [1, -1]) {
+      const fish = run(5);
+      const before = fish.map((f) => [f.x, f.y]);
+      let least = Infinity;
+      for (let i = 0; i < 100; i++) {
+        scrollBy(fish, way * 60, H);
+        least = Math.min(least, inView(fish));
+        fish.forEach((f, j) => {
+          // Nobody appears or vanishes in plain sight.
+          const jump = Math.abs(f.y - before[j][1]) > 200;
+          if (jump) for (const y of [f.y, before[j][1]]) expect(y < -f.len || y > H + f.len).toBe(true);
+          before[j] = [f.x, f.y];
+        });
+      }
+      expect(least).toBeGreaterThan(8);
+      const school = fish.filter((f) => f.kind === "anthias"), mid = school.reduce((s, f) => s + f.y, 0) / school.length;
+      for (const f of school) expect(Math.abs(f.y - mid)).toBeLessThan(H * 0.8);
+    }
   });
 });

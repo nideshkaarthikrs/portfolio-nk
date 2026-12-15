@@ -81,9 +81,9 @@ export const RENDER = /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uState;
 uniform sampler2D uBed;     // the seabed, floor space
-uniform sampler2D uCast;    // the animals, screen space, premultiplied
+uniform sampler2D uInk;    // octopus ink, screen space, premultiplied
 uniform sampler2D uShadow;  // r: shadows of what floats on the surface
-uniform sampler2D uFloorLife;  // the seabed's residents and their shadows
+uniform sampler2D uFloorLife;  // every animal but the dolphins, and their shadows
 uniform vec4 uFloorBox;        // where that was drawn, css px
 uniform sampler2D uPodUnder;   // the dolphins, the part in the water
 uniform sampler2D uPodAir;     // the part out of it
@@ -105,7 +105,7 @@ uniform float uScroll;     // css px
 uniform float uParallax;   // the seabed moves this fraction of the scroll
 uniform float uTile;       // scale of the light net, css px
 uniform float uHasBed;
-uniform float uHasCast;
+uniform float uHasInk;
 uniform float uHasShadow;
 uniform vec3 uWater;
 uniform vec3 uLight;
@@ -186,9 +186,8 @@ void main(){
     sand = texture(uBed, clamp(buv, 0.0, 1.0)).rgb;
   }
 
-  // The animals swim above the sand: bent a little less, they're nearer.
-  vec4 fish = vec4(0.0);
-  if (uHasCast > 0.5) fish = texture(uCast, (px + bent * 0.7) / uPx);
+  vec4 ink = vec4(0.0);
+  if (uHasInk > 0.5) ink = texture(uInk, bed / uPx);
 
   // Light on the bed.
   vec2 lp = (floorP - uPx * 0.5 + vec2(hx, -hy) * 8.0 * uPx.y) / (uTile * 3.6);
@@ -214,18 +213,21 @@ void main(){
   // Strong colours come through: tinted like the sand, a red crab would be
   // brown and every coral the same green.
   float keep = mix(0.6, 0.35, night), grey = dot(tint, vec3(0.2126, 0.7152, 0.0722));
-  float sv = vividness(sand), fv = vividness(fish.rgb);
+  float sv = vividness(sand);
   vec3 sandSeen = mix(sand * mix(tint, vec3(grey), keep * sv), uWater, absorb * (1.0 - 0.4 * sv));
-  vec3 fishSeen = mix(fish.rgb * mix(tint, vec3(grey), keep * fv), uWater * fish.a, absorb * 0.55 * (1.0 - 0.4 * fv));
-  // Who lives on the sand moves with it, through the same bent water.
-  if (within(bed, uFloorBox)) {
-    vec4 life = texture(uFloorLife, bed / uPx);
+  // Who lives on the sand, and who swims over it, through the same bent water.
+  // (Bent a little less than the sand: they're nearer.)
+  vec2 lifeP = px + bent * 0.8;
+  if (within(lifeP, uFloorBox)) {
+    vec4 life = texture(uFloorLife, lifeP / uPx);
     float lv = vividness(life.rgb);
     vec3 lifeSeen = mix(life.rgb * mix(tint, vec3(grey), keep * lv), uWater * life.a, absorb * 0.6 * (1.0 - 0.4 * lv));
-    lifeSeen += life.rgb * mix(uLight, vec3(0.75, 0.85, 0.9), 0.5) * 0.2 * night;
+    lifeSeen += life.rgb * mix(uLight, vec3(0.75, 0.85, 0.9), 0.5) * 0.26 * night;
+    // Brighter than it is solid: it makes its own light.
+    lifeSeen += max(life.rgb - life.a, 0.0) * 0.8;
     sandSeen = sandSeen * (1.0 - life.a) + lifeSeen;
   }
-  vec3 col = sandSeen * (1.0 - fish.a) + fishSeen;
+  vec3 col = sandSeen * (1.0 - ink.a) + mix(ink.rgb * tint, uWater * ink.a, absorb * 0.55);
 
   // The dolphins: nearest the surface, so they shade everything below them
   // and the water takes the least from them.

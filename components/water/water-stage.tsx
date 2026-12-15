@@ -11,8 +11,9 @@ import { cast, scrollBy, step as swim, type Animal, type Rect, type World } from
 import { createPod, GRAVITY, leaping, podSize, requestLeap, scrollPod, stepPod, type Pod, type PodWorld, type SeaEvent } from "@/lib/sea/dolphins";
 import { createFloor, growFloor, stepFloor, type Floor, type FloorWorld } from "@/lib/sea/floor-life";
 import { sculptFloor } from "@/lib/sea/floor-solid";
-import { paintCast, paintInk } from "@/lib/sea/paint";
+import { paintInk } from "@/lib/sea/ink";
 import { createSolid } from "@/lib/sea/solid";
+import { layOut } from "@/lib/sea/swimmers";
 import { createSpray, emit, scrollSpray, shed, stepSpray } from "@/lib/sea/spray";
 import { paintSeabed } from "@/lib/sea/reef";
 
@@ -122,8 +123,8 @@ export function WaterStage() {
 
     // ---- the animals --------------------------------------------------------
     let animals: Animal[] = cast(engine.width, engine.height);
-    const castCanvas = document.createElement("canvas");
-    const cctx = castCanvas.getContext("2d")!;
+    const inkCanvas = document.createElement("canvas");
+    const ictx = inkCanvas.getContext("2d")!;
     const world: World = { W: engine.width, H: engine.height, t: 0, avoid: [], stir: null };
     // Let them settle into a natural spread before the first frame.
     for (let i = 0; i < 180; i++) {
@@ -186,29 +187,24 @@ export function WaterStage() {
     };
     // How fast the page is moving: nobody starts a leap in a moving sea.
     let pace = 0;
-    if (process.env.NODE_ENV === "development") Object.assign(window, { __sea: { leap: () => requestLeap(pod), pod: () => pod, floor: () => floor } });
+    if (process.env.NODE_ENV === "development") Object.assign(window, { __sea: { leap: () => requestLeap(pod), pod: () => pod, floor: () => floor, cast: () => animals } });
 
-    const drawCast = (day: number) => {
-      // Full size, so the small ones stay sharp, but capped on huge screens.
-      const castScale = Math.min(1, Math.sqrt(2.2e6 / (engine.width * engine.height)));
-      const w = Math.max(4, Math.round(engine.width * castScale));
-      const h = Math.max(4, Math.round(engine.height * castScale));
-      if (castCanvas.width !== w || castCanvas.height !== h) {
-        castCanvas.width = w;
-        castCanvas.height = h;
-      }
-      cctx.setTransform(1, 0, 0, 1, 0, 0);
-      cctx.clearRect(0, 0, w, h);
-      cctx.setTransform(castScale, 0, 0, castScale, 0, 0);
-      const night = smooth(0.55, 1, day);
-      if (floor) {
-        const top = scrollRef.current * PARALLAX;
-        sculptFloor(residents, floor, top, engine.height, time);
-        engine.setFloor(residents, top);
-        paintInk(cctx, floor.puffs, top);
-      }
-      paintCast(cctx, animals, night);
-      engine.setCast(castCanvas);
+    const showAnimals = (day: number) => {
+      const top = scrollRef.current * PARALLAX;
+      engine.setShoal(layOut(animals, engine.width, engine.height, smooth(0.55, 1, day)));
+      if (!floor) return;
+      sculptFloor(residents, floor, top, engine.height, time);
+      engine.setFloor(residents, top);
+      if (!floor.puffs.length) return engine.setInk(null);
+      // A cloud needs no detail: a quarter of the size will do.
+      const w = Math.max(4, Math.round(engine.width * 0.25));
+      const h = Math.max(4, Math.round(engine.height * 0.25));
+      if (inkCanvas.width !== w || inkCanvas.height !== h) [inkCanvas.width, inkCanvas.height] = [w, h];
+      ictx.setTransform(1, 0, 0, 1, 0, 0);
+      ictx.clearRect(0, 0, w, h);
+      ictx.setTransform(w / engine.width, 0, 0, h / engine.height, 0, 0);
+      paintInk(ictx, floor.puffs, top);
+      engine.setInk(inkCanvas);
     };
 
     // ---- text: where it is, so the animals swim around it rather than under
@@ -356,13 +352,13 @@ export function WaterStage() {
         readTextBoxes();
         drawShadows();
         maskDirty = false;
-        drawCast(day);
+        showAnimals(day);
         engine.render({ time, day, scroll: y, water: waterAt(day), light: lightAt(day) });
         return;
       }
 
       if (dy) {
-        scrollBy(animals, dy * (1 - PARALLAX) * 0.6);
+        scrollBy(animals, dy * (1 - PARALLAX) * 0.6, engine.height);
         scrollPod(pod, dy * SURFACE);
         scrollSpray(spray, dy * SURFACE);
         engine.scrollFoam(dy * SURFACE);
@@ -392,7 +388,7 @@ export function WaterStage() {
       }
       const day = (dayRef.current = easeDay(dayRef.current, targetDay(y), dt));
       applyDay(day);
-      drawCast(day);
+      showAnimals(day);
       engine.render({ time, day, scroll: y, water: waterAt(day), light: lightAt(day) });
     };
 

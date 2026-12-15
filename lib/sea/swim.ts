@@ -7,7 +7,9 @@
  * "Koi Pond" reference), which gives natural curved turns for free.
  */
 
-export type Kind = "tang" | "yellowtang" | "clown" | "turtle" | "ray" | "shark" | "jelly";
+export type Kind =
+  | "tang" | "yellowtang" | "clown" | "turtle" | "ray" | "shark" | "jelly"
+  | "anthias" | "parrot" | "angel" | "butterfly" | "lion" | "puffer";
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
@@ -32,6 +34,13 @@ export type Animal = {
   away: number;
   /** For schools and pairs: which group. */
   group: number;
+  /** 0 calm .. 1: puffed up, fins spread, or nose down at the coral. */
+  mood: number;
+  /** Seconds it stays that way, and seconds before it can be upset again. */
+  hold: number;
+  tired: number;
+  /** Comes up from the deep only at night. */
+  nocturnal: boolean;
   spine: Float32Array;
 };
 
@@ -52,8 +61,21 @@ export const SPEC: Record<Kind, { len: [number, number]; cruise: number; turn: n
   turtle: { len: [120, 140], cruise: 26, turn: 0.45, z: [0.2, 0.5], spine: 4, hz: 0.45 },
   ray: { len: [150, 180], cruise: 34, turn: 0.55, z: [0.45, 0.8], spine: 9, hz: 0.5 },
   shark: { len: [190, 220], cruise: 42, turn: 0.6, z: [0.5, 0.85], spine: 9, hz: 0.9 },
-  jelly: { len: [46, 62], cruise: 9, turn: 0.4, z: [0.1, 0.4], spine: 6, hz: 0.55 },
+  jelly: { len: [46, 84], cruise: 9, turn: 0.4, z: [0.1, 0.4], spine: 6, hz: 0.55 },
+  anthias: { len: [20, 28], cruise: 58, turn: 3.6, z: [0.45, 0.8], spine: 5, hz: 3 },
+  parrot: { len: [66, 82], cruise: 44, turn: 1.6, z: [0.55, 0.85], spine: 7, hz: 1.5 },
+  angel: { len: [56, 66], cruise: 34, turn: 1.5, z: [0.4, 0.7], spine: 6, hz: 1.3 },
+  butterfly: { len: [38, 46], cruise: 40, turn: 2.4, z: [0.4, 0.7], spine: 5, hz: 2.2 },
+  lion: { len: [72, 84], cruise: 14, turn: 0.6, z: [0.6, 0.8], spine: 6, hz: 0.6 },
+  puffer: { len: [50, 60], cruise: 20, turn: 0.9, z: [0.4, 0.7], spine: 5, hz: 1.8 },
 };
+
+/** Who darts from a hand; the lionfish and the puffer stand their ground. */
+const SHY = new Set<Kind>(["tang", "yellowtang", "clown", "anthias", "parrot", "angel", "butterfly"]);
+const PROUD = new Set<Kind>(["lion", "puffer"]);
+/** How long they stay puffed up, then how long before they mind again. */
+const HOLD = 2;
+const TIRED = 5;
 
 export function rng(seed: number) {
   let s = seed >>> 0;
@@ -66,8 +88,8 @@ export function rng(seed: number) {
   };
 }
 
-const TAU = Math.PI * 2;
-const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
+export const TAU = Math.PI * 2;
+export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Smooth 1D noise from a seed: the wander. */
@@ -87,7 +109,13 @@ export function cast(W: number, H: number, seed = 7): Animal[] {
     ["turtle", 1, 0],
     ["ray", 1, 0],
     ["shark", 1, 0],
-    ["jelly", small ? 2 : 3, 0],
+    ["jelly", small ? 5 : 9, 0],
+    ["anthias", small ? 10 : 22, 4],
+    ["parrot", small ? 2 : 3, 5],
+    ["angel", 2, 6],
+    ["butterfly", small ? 0 : 2, 7],
+    ["lion", 1, 0],
+    ["puffer", 1, 0],
   ];
   const out: Animal[] = [];
   for (const [kind, n, group] of list) {
@@ -107,7 +135,8 @@ export function cast(W: number, H: number, seed = 7): Animal[] {
       }
       out.push({
         kind, x, y, a, v: s.cruise * scale, len, z: s.z[0] + (s.z[1] - s.z[0]) * r(),
-        ph: r() * TAU, seed: r() * 1000, fear: 0, away: 0, group, spine,
+        ph: r() * TAU, seed: r() * 1000, fear: 0, away: 0, group, mood: 0, hold: 0, tired: 0,
+        nocturnal: kind === "jelly" && i >= (small ? 3 : 5), spine,
       });
     }
   }
@@ -133,12 +162,29 @@ export function avoidance(x: number, y: number, rects: Rect[], pad: number): [nu
   return [fx, fy];
 }
 
-/** Move the whole cast by a scroll delta: nearer animals move more. */
-export function scrollBy(animals: Animal[], dy: number) {
-  for (const f of animals) {
-    const k = 0.45 + (1 - f.z) * 0.35;
-    f.y -= dy * k;
-    for (let i = 1; i < f.spine.length; i += 2) f.spine[i] -= dy * k;
+const shift = (f: Animal, dy: number) => {
+  f.y += dy;
+  for (let i = 1; i < f.spine.length; i += 2) f.spine[i] += dy;
+};
+
+/**
+ * Move the whole cast by a scroll delta: nearer animals move more. Given the
+ * screen's height, whoever leaves one end comes back in at the other, so the
+ * sea stays full however far the page goes. Schools go round together.
+ */
+export function scrollBy(animals: Animal[], dy: number, H = Infinity) {
+  for (const f of animals) shift(f, -dy * (0.45 + (1 - f.z) * 0.35));
+  if (H === Infinity) return;
+  for (let i = 0; i < animals.length; i++) {
+    const f = animals[i];
+    if (f.group && animals.findIndex((o) => o.group === f.group) < i) continue;
+    const mates = f.group ? animals.filter((o) => o.group === f.group) : [f];
+    const lo = Math.min(...mates.map((o) => o.y - o.len * 1.4)), hi = Math.max(...mates.map((o) => o.y + o.len * 1.4));
+    // 60px more for the shadows, which fall below them.
+    const off = dy > 0 ? hi + 60 < 0 : lo > H + 60;
+    if (!off) continue;
+    const round = hi - lo + H + 120, times = Math.ceil((dy > 0 ? -hi : lo - H) / round);
+    for (const o of mates) shift(o, (dy > 0 ? 1 : -1) * round * times);
   }
 }
 
@@ -195,25 +241,39 @@ export function step(animals: Animal[], w: World, dt: number) {
     dy += py * 2.2;
 
     // A stir frightens the small fish; the big ones don't care.
-    const small = f.len < 60;
-    if (w.stir && small && w.stir.age < 0.2) {
+    const shy = SHY.has(f.kind), proud = PROUD.has(f.kind), jelly = f.kind === "jelly";
+    f.hold -= dt;
+    f.tired -= dt;
+    if (w.stir && (shy || proud || jelly) && w.stir.age < 0.2) {
       const ex = f.x - w.stir.x, ey = f.y - w.stir.y;
       const d = Math.hypot(ex, ey);
       if (d < 140) {
-        f.fear = Math.max(f.fear, 0.6 + (140 - d) / 140);
+        if (!proud) f.fear = Math.max(f.fear, 0.6 + (140 - d) / 140);
+        else if (f.tired <= 0) {
+          f.hold = HOLD;
+          f.tired = HOLD + TIRED;
+        }
         f.away = Math.atan2(ey, ex);
       }
     }
+    // Parrotfish stop now and then to nibble at the coral.
+    const nibble = f.kind === "parrot" && f.fear <= 0 && Math.sin(t * 0.42 + f.seed) > 0.72;
+    const upset = proud && f.hold > 0;
+    if (upset) f.mood = Math.min(1, f.mood + dt / 0.25);
+    else f.mood = clamp(f.mood + (nibble ? dt / 0.6 : -dt / (proud ? 2.5 : 0.6)), 0, 1);
     let speed = cruise;
     let turn = s.turn;
     if (f.fear > 0) {
       f.fear -= dt;
       dx += Math.cos(f.away) * 3;
       dy += Math.sin(f.away) * 3;
-      speed = cruise * 3.2;
+      // A jellyfish can only drift off.
+      speed = cruise * (jelly ? 2 : 3.2);
       turn = s.turn * 3;
     }
-    if (f.kind === "jelly") speed = cruise * (0.6 + 0.8 * Math.max(0, Math.sin(f.ph)));
+    if (nibble) speed = cruise * 0.12;
+    if (upset) speed = cruise * 0.3;
+    if (jelly) speed *= 0.6 + 0.8 * Math.max(0, Math.sin(f.ph));
 
     want = Math.atan2(dy, dx);
     f.a += clamp(wrap(want - f.a), -turn * dt, turn * dt);
