@@ -10,8 +10,9 @@ import { water } from "@/lib/water/bus";
 import { cast, scrollBy, step as swim, type Animal, type Rect, type World } from "@/lib/sea/swim";
 import { createPod, GRAVITY, leaping, podSize, requestLeap, scrollPod, stepPod, type Pod, type PodWorld, type SeaEvent } from "@/lib/sea/dolphins";
 import { createFloor, growFloor, stepFloor, type Floor, type FloorWorld } from "@/lib/sea/floor-life";
-import { paintCast } from "@/lib/sea/paint";
-import { paintFloor } from "@/lib/sea/paint-floor";
+import { sculptFloor } from "@/lib/sea/floor-solid";
+import { paintCast, paintInk } from "@/lib/sea/paint";
+import { createSolid } from "@/lib/sea/solid";
 import { createSpray, emit, scrollSpray, shed, stepSpray } from "@/lib/sea/spray";
 import { paintSeabed } from "@/lib/sea/reef";
 
@@ -92,6 +93,7 @@ export function WaterStage() {
     // Who lives on it. They're placed along the whole floor and scroll with it.
     let floor: Floor | null = null;
     let floorFor = 0;
+    const residents = createSolid();
     const paintBed = () => {
       const vh = engine.height;
       const pageH = document.documentElement.scrollHeight;
@@ -199,7 +201,12 @@ export function WaterStage() {
       cctx.clearRect(0, 0, w, h);
       cctx.setTransform(castScale, 0, 0, castScale, 0, 0);
       const night = smooth(0.55, 1, day);
-      if (floor) paintFloor(cctx, floor, scrollRef.current * PARALLAX, engine.height, night, time);
+      if (floor) {
+        const top = scrollRef.current * PARALLAX;
+        sculptFloor(residents, floor, top, engine.height, time);
+        engine.setFloor(residents, top);
+        paintInk(cctx, floor.puffs, top);
+      }
       paintCast(cctx, animals, night);
       engine.setCast(castCanvas);
     };

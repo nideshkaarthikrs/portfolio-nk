@@ -83,6 +83,8 @@ uniform sampler2D uState;
 uniform sampler2D uBed;     // the seabed, floor space
 uniform sampler2D uCast;    // the animals, screen space, premultiplied
 uniform sampler2D uShadow;  // r: shadows of what floats on the surface
+uniform sampler2D uFloorLife;  // the seabed's residents and their shadows
+uniform vec4 uFloorBox;        // where that was drawn, css px
 uniform sampler2D uPodUnder;   // the dolphins, the part in the water
 uniform sampler2D uPodAir;     // the part out of it
 uniform sampler2D uPodShadow;  // r: their shadow on the sand
@@ -215,6 +217,14 @@ void main(){
   float sv = vividness(sand), fv = vividness(fish.rgb);
   vec3 sandSeen = mix(sand * mix(tint, vec3(grey), keep * sv), uWater, absorb * (1.0 - 0.4 * sv));
   vec3 fishSeen = mix(fish.rgb * mix(tint, vec3(grey), keep * fv), uWater * fish.a, absorb * 0.55 * (1.0 - 0.4 * fv));
+  // Who lives on the sand moves with it, through the same bent water.
+  if (within(bed, uFloorBox)) {
+    vec4 life = texture(uFloorLife, bed / uPx);
+    float lv = vividness(life.rgb);
+    vec3 lifeSeen = mix(life.rgb * mix(tint, vec3(grey), keep * lv), uWater * life.a, absorb * 0.6 * (1.0 - 0.4 * lv));
+    lifeSeen += life.rgb * mix(uLight, vec3(0.75, 0.85, 0.9), 0.5) * 0.2 * night;
+    sandSeen = sandSeen * (1.0 - life.a) + lifeSeen;
+  }
   vec3 col = sandSeen * (1.0 - fish.a) + fishSeen;
 
   // The dolphins: nearest the surface, so they shade everything below them

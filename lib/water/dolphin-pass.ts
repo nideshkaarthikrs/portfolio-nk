@@ -12,9 +12,11 @@ import type { Frame } from "./engine";
  */
 
 /** A box on screen, css px: x0, y0, x1, y1. */
-type Box = [number, number, number, number];
+export type Box = [number, number, number, number];
 /** Where each layer was drawn, or null if nothing was. */
 export type Seen = { under: Box | null; air: Box | null; shade: Box | null };
+/** The shared multisampled canvas others can draw a layer of their own on. */
+export type Layer = { texture(): WebGLTexture; begin(b: Box, css: [number, number]): void; end(tex: WebGLTexture): void };
 export const NOWHERE: Box = [0, 0, 0, 0];
 
 /** The box around some dolphins, their fins and flukes included. */
@@ -95,6 +97,7 @@ export function createDolphinPass(
   const under = texture();
   const air = texture();
   const shadow = texture();
+  const guests: WebGLTexture[] = [];
   const drawFbo = gl.createFramebuffer()!;
   const colorBuf = gl.createRenderbuffer()!;
   const depthBuf = gl.createRenderbuffer()!;
@@ -155,7 +158,31 @@ export function createDolphinPass(
     gl.blitFramebuffer(a, b, c, d, a, b, c, d, gl.COLOR_BUFFER_BIT, gl.NEAREST);
   };
 
+  const layer: Layer = {
+    texture() {
+      const tex = texture();
+      guests.push(tex);
+      return tex;
+    },
+    begin(b, css) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.enable(gl.DEPTH_TEST);
+      keepTo(b, css, w, h);
+      gl.viewport(0, 0, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, drawFbo);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    },
+    end(tex) {
+      resolveTo(tex);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    },
+  };
+
   return {
+    layer,
     under,
     air,
     shadow,
@@ -165,7 +192,7 @@ export function createDolphinPass(
       [w, h] = [nw, nh];
       // Past about 1440p the pixels are fine enough for fewer samples.
       const samples = w * h > 3.5e6 ? Math.min(most, 2) : most;
-      for (const tex of [under, air]) {
+      for (const tex of [under, air, ...guests]) {
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       }
@@ -251,7 +278,7 @@ export function createDolphinPass(
     },
 
     dispose() {
-      for (const t of [under, air, shadow]) gl.deleteTexture(t);
+      for (const t of [under, air, shadow, ...guests]) gl.deleteTexture(t);
       gl.deleteFramebuffer(drawFbo);
       gl.deleteFramebuffer(outFbo);
       gl.deleteRenderbuffer(colorBuf);

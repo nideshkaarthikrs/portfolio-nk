@@ -1,6 +1,8 @@
 import type { Dolphin } from "@/lib/sea/dolphins";
 import type { Spray } from "@/lib/sea/spray";
+import type { Solid } from "@/lib/sea/solid";
 import { createDolphinPass, NOWHERE } from "./dolphin-pass";
+import { createFloorPass } from "./floor-pass";
 import { MAX_CLEAR, MAX_DROPS, MAX_FOAM, RENDER, STEP, VERT } from "./shaders";
 
 /**
@@ -69,6 +71,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     "uState", "uBed", "uCast", "uShadow", "uTexel", "uPx", "uRes", "uBedSize", "uTime", "uDay",
     "uScroll", "uParallax", "uTile", "uHasBed", "uHasCast", "uHasShadow", "uWater", "uLight",
     "uPodUnder", "uPodAir", "uPodShadow", "uPodBox", "uPodAirBox", "uPodShadeBox", "uFoamScroll", "uFoamLag",
+    "uFloorLife", "uFloorBox",
   ]);
 
   const texture = (filter: number) => {
@@ -126,6 +129,10 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
   const podPass = createDolphinPass(gl, link, { samples: opts.samples });
   let pod: Dolphin[] = [];
   let spray: Spray | null = null;
+  // Who lives on the sand, drawn on the same canvas before them.
+  const floorPass = podPass && createFloorPass(gl, link, podPass.layer);
+  let residents: Solid | null = null;
+  let floorTop = 0;
 
   let cssW = 1;
   let cssH = 1;
@@ -219,6 +226,12 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       pod = dolphins;
     },
 
+    /** The seabed's residents, in floor space, and the floor y at the top of the screen. */
+    setFloor(s: Solid, top: number) {
+      residents = s;
+      floorTop = top;
+    },
+
     setSpray(s: Spray | null) {
       spray = s;
     },
@@ -257,6 +270,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     },
 
     render(f: Frame) {
+      const sand = (residents && floorPass?.draw(residents, floorTop, f, [cssW, cssH])) ?? NOWHERE;
       const seen = podPass?.draw(pod, spray, f, [cssW, cssH]);
       const unit = Math.min(cssW, cssH);
       gl.useProgram(drawP);
@@ -277,6 +291,12 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
           gl.bindTexture(gl.TEXTURE_2D, tex);
         });
       }
+      if (floorPass) {
+        gl.activeTexture(gl.TEXTURE7);
+        gl.bindTexture(gl.TEXTURE_2D, floorPass.tex);
+      }
+      gl.uniform1i(du.uFloorLife, 7);
+      gl.uniform4fv(du.uFloorBox, sand);
       gl.uniform1i(du.uPodUnder, 4);
       gl.uniform1i(du.uPodAir, 5);
       gl.uniform1i(du.uPodShadow, 6);
@@ -308,6 +328,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
 
     dispose() {
       freeState();
+      floorPass?.dispose();
       podPass?.dispose();
       for (const t of [bedTex, castTex, shadowTex]) gl.deleteTexture(t);
       gl.deleteVertexArray(vao);

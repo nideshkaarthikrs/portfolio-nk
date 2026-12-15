@@ -1,0 +1,161 @@
+import { TILT } from "@/lib/sea/dolphins";
+import { SOLID_STRIDE, type Solid } from "@/lib/sea/solid";
+import type { Box, Layer } from "./dolphin-pass";
+import type { Frame } from "./engine";
+
+/**
+ * Draws the seabed's residents (a Solid, in floor space) into one texture:
+ * first their shadows on the sand, then the bodies, lit by the same sun and
+ * seen from the same angle as the dolphins.
+ */
+
+const VERT = /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec3 aColor;
+layout(location = 3) in vec2 aFinish;  // shine, glow
+layout(location = 4) in vec2 aSkin;
+uniform vec2 uPx;
+uniform float uTop;     // floor y at the top of the screen
+uniform float uTilt;
+uniform vec4 uShade;    // light's slant on the sand, depth, 1 for a shadow
+out vec3 vNormal;
+out vec3 vColor;
+out vec2 vFinish;
+out vec2 vSkin;
+out float vHigh;
+void main(){
+  vec3 p = vec3(aPos.x, aPos.y - uTop, aPos.z);
+  vNormal = aNormal;
+  vColor = aColor;
+  vFinish = aFinish;
+  vSkin = aSkin;
+  vHigh = aPos.z;
+  vec2 screen = uShade.w > 0.5 ? p.xy + uShade.xy * p.z : vec2(p.x, p.y - p.z * uTilt);
+  float depth = uShade.w > 0.5 ? uShade.z : clamp(-dot(p, normalize(vec3(0.0, uTilt, 1.0))) / 8000.0, -0.99, 0.5);
+  gl_Position = vec4(screen / uPx * 2.0 - 1.0, depth, 1.0);
+}`;
+
+const FRAG = /* glsl */ `#version 300 es
+precision highp float;
+in vec3 vNormal;
+in vec3 vColor;
+in vec2 vFinish;
+in vec2 vSkin;
+in float vHigh;
+uniform vec4 uShade;
+uniform float uShadeAlpha;
+uniform float uTilt;
+uniform float uDay;
+uniform vec3 uLight;
+out vec4 o;
+
+float hash(vec2 p){ p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+void main(){
+  if (uShade.w > 0.5) { o = vec4(vec3(0.0, 0.05, 0.08) * uShadeAlpha, uShadeAlpha); return; }
+  float night = smoothstep(0.55, 1.0, uDay);
+  vec3 V = normalize(vec3(0.0, uTilt, 1.0));
+  vec3 L = normalize(vec3(-0.3, -0.45, 0.85));
+  vec3 N = normalize(vNormal);
+  if (dot(N, V) < 0.0) N = -N;
+  // Skin is never perfectly smooth, or one flat colour.
+  float grain = noise(vSkin * 0.55) * 0.6 + noise(vSkin * 1.7) * 0.4 - 0.5;
+  N = normalize(N + vec3(grain, -grain, 0.0) * 0.22);
+  vec3 base = vColor * (1.0 + grain * 0.34);
+  // Open water above, warm sand below, and the sun.
+  float sun = max(dot(N, L), 0.0);
+  vec3 ambient = mix(vec3(0.36, 0.32, 0.3), vec3(0.62, 0.68, 0.7), N.z * 0.5 + 0.5);
+  // Light scattered in the water fills what faces us, or anyone standing
+  // upright would be in shadow.
+  float fill = max(dot(N, V), 0.0);
+  vec3 col = base * (ambient + sun * 0.72 + fill * 0.34);
+  // Darker where it meets the sand.
+  col *= mix(0.66, 1.0, smoothstep(0.0, 9.0, vHigh));
+  vec3 H = normalize(L + V);
+  float spec = max(dot(N, H), 0.0);
+  col += uLight * vFinish.x * (pow(spec, 60.0) * 0.55 + pow(spec, 14.0) * 0.12);
+  col += base * vFinish.y * night * 1.6;
+  o = vec4(min(col, 1.0), 1.0);
+}`;
+
+export function createFloorPass(gl: WebGL2RenderingContext, link: (vs: string, fs: string) => WebGLProgram | null, layer: Layer) {
+  const p = link(VERT, FRAG);
+  if (!p) return null;
+  const u = Object.fromEntries(["uPx", "uTop", "uTilt", "uShade", "uShadeAlpha", "uDay", "uLight"].map((n) => [n, gl.getUniformLocation(p, n)]));
+  const vao = gl.createVertexArray();
+  const vbo = gl.createBuffer();
+  const ibo = gl.createBuffer();
+  let vRoom = 0, iRoom = 0;
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+  [3, 3, 3, 2, 2].reduce((at, size, i) => {
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i, size, gl.FLOAT, false, SOLID_STRIDE * 4, at * 4);
+    return at + size;
+  }, 0);
+  gl.bindVertexArray(null);
+  const tex = layer.texture();
+
+  return {
+    tex,
+    /** Returns the box drawn into, or null when the sand is bare. */
+    draw(s: Solid, top: number, f: Frame, css: [number, number]): Box | null {
+      if (!s.ni) return null;
+      const b: Box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < s.nv; i++) {
+        const o = i * SOLID_STRIDE, x = s.v[o], y = s.v[o + 1] - top, z = s.v[o + 2];
+        b[0] = Math.min(b[0], x - 4);
+        b[1] = Math.min(b[1], y - z * TILT - 4);
+        b[2] = Math.max(b[2], x + z * 0.6 + 4);
+        b[3] = Math.max(b[3], y + z * 0.8 + 4);
+      }
+      gl.useProgram(p);
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      if (vRoom !== s.v.byteLength) {
+        [vRoom, iRoom] = [s.v.byteLength, s.i.byteLength];
+        gl.bufferData(gl.ARRAY_BUFFER, vRoom, gl.DYNAMIC_DRAW);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, iRoom, gl.DYNAMIC_DRAW);
+      }
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.v, 0, s.nv * SOLID_STRIDE);
+      gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, s.i, 0, s.ni);
+      gl.uniform2f(u.uPx, css[0], css[1]);
+      gl.uniform1f(u.uTop, top);
+      gl.uniform1f(u.uTilt, TILT);
+      gl.uniform1f(u.uDay, f.day);
+      gl.uniform3f(u.uLight, f.light[0] / 255, f.light[1] / 255, f.light[2] / 255);
+
+      layer.begin(b, css);
+      // Shadows, from a few points of the sun: sharp at the feet, soft higher
+      // up. Each pass sits just nearer than the last, so none darkens twice.
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      const night = Math.max(0, (f.day - 0.55) / 0.45);
+      gl.uniform1f(u.uShadeAlpha, 0.125 * (1 - night * 0.5));
+      [[0, 0], [0.13, 0.05], [-0.13, 0.04], [0.04, 0.15], [-0.04, -0.14]].forEach(([dx, dy], i) => {
+        gl.uniform4f(u.uShade, 0.35 + dx, 0.55 + dy, 0.95 - i * 0.02, 1);
+        gl.drawElements(gl.TRIANGLES, s.ni, gl.UNSIGNED_SHORT, 0);
+      });
+      gl.disable(gl.BLEND);
+      gl.uniform4f(u.uShade, 0, 0, 0, 0);
+      gl.drawElements(gl.TRIANGLES, s.ni, gl.UNSIGNED_SHORT, 0);
+      layer.end(tex);
+      gl.bindVertexArray(null);
+      return b;
+    },
+    dispose() {
+      gl.deleteBuffer(vbo);
+      gl.deleteBuffer(ibo);
+      gl.deleteVertexArray(vao);
+      gl.deleteProgram(p);
+    },
+  };
+}
