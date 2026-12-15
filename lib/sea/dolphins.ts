@@ -92,16 +92,16 @@ export type Pod = {
 };
 
 /** How many swim here: phones get a smaller pod. */
-export const podSize = (W: number) => (W < 700 ? 2 : 3);
+export const podSize = (W: number) => (W < 700 ? 3 : 5);
 
 /** Is anyone in the middle of a leap? */
 export const leaping = (pod: Pod) => pod.dolphins.some((d) => d.phase === "runup" || d.phase === "air" || d.phase === "reenter");
 
 export function createPod(W: number, H: number, seed = 7): Pod {
   const rand = rng(seed);
-  const phone = podSize(W) === 2;
+  const phone = W < 700;
   const scale = phone ? 0.8 : Math.min(1.45, Math.max(1, W / 1100));
-  const sizes = phone ? [1, 0.95] : [1, 0.94, 0.7];
+  const sizes = phone ? [1, 0.95, 0.72] : [1, 0.94, 0.7, 0.97, 0.9];
   // They arrive from the right, into the open water beside the hero's words
   // (below them on a phone), already lined up for a first leap.
   const a = Math.PI;
@@ -158,12 +158,12 @@ function laneClear(x: number, y: number, a: number, len: number, w: PodWorld) {
 }
 
 /** Can it swim from here to that take-off without an awkward turn? */
-function reach(d: Dolphin, x: number, y: number, a: number) {
+function reach(d: Dolphin, x: number, y: number, a: number, most = 1.1) {
   const dist = Math.hypot(x - d.x, y - d.y);
   if (dist < d.len * 1.9 || dist > d.len * 7) return Infinity;
   const to = Math.atan2(y - d.y, x - d.x);
   const turn = Math.max(Math.abs(wrap(to - d.a)), Math.abs(wrap(a - to)));
-  return turn > 1.1 ? Infinity : turn + dist / (d.len * 8);
+  return turn > most ? Infinity : turn + dist / (d.len * 8);
 }
 
 /** Commit to a leap: a smooth curve from here to the take-off point. */
@@ -217,44 +217,67 @@ function chooseLane(pod: Pod, w: PodWorld) {
   }
 }
 
+/** Where companions leap: beside and behind the first, nearest first (side, back, in body lengths). */
+const PLACES = [[0.65, 0.3], [-0.65, 0.3], [0.7, 0.9], [-0.7, 0.9], [1.25, 0.6], [-1.25, 0.6], [0.8, 1.5], [-0.8, 1.5]];
+
+type Start = { d: Dolphin; x: number; y: number; a: number };
+
+/** Who could go with this one, one on each side, up to `most`. */
+function companions(pod: Pod, w: PodWorld, first: Start, most: number): Start[] {
+  const out: Start[] = [];
+  const taken = new Set<number>();
+  const { a, d: lead } = first;
+  for (const [side, back] of PLACES) {
+    if (out.length >= most) break;
+    if (taken.has(Math.sign(side))) continue;
+    const x = first.x - Math.sin(a) * side * lead.len - Math.cos(a) * back * lead.len;
+    const y = first.y + Math.cos(a) * side * lead.len - Math.sin(a) * back * lead.len;
+    const d = pod.dolphins.find(
+      (o) => o !== lead && o.phase === "cruise" && !out.some((s) => s.d === o) && reach(o, x, y, a, 1.35) < Infinity && laneClear(x, y, a, o.len, w),
+    );
+    if (!d) continue;
+    out.push({ d, x, y, a });
+    taken.add(Math.sign(side));
+  }
+  return out;
+}
+
 function lookForLeap(pod: Pod, w: PodWorld) {
   const { rand, dolphins } = pod;
-  let best = Infinity;
-  let who: Dolphin | null = null;
-  let bx = 0, by = 0, ba = 0;
+  const starts: (Start & { cost: number })[] = [];
   for (const d of dolphins) {
     if (d.phase !== "cruise") continue;
     for (let i = 0; i < 48; i++) {
       const x = w.W * rand(), y = w.H * rand();
       const a = (rand() < 0.5 ? 0 : Math.PI) + (rand() - 0.5) * 0.7;
       const cost = reach(d, x, y, a);
-      if (cost >= best || !laneClear(x, y, a, d.len, w)) continue;
-      best = cost;
-      who = d;
-      [bx, by, ba] = [x, y, a];
+      if (cost < Infinity && laneClear(x, y, a, d.len, w)) starts.push({ d, x, y, a, cost });
     }
   }
-  if (!who) {
+  if (!starts.length) {
     chooseLane(pod, w);
     return false;
   }
   pod.lane = null;
-  startRunup(who, bx, by, ba);
+  starts.sort((a, b) => a.cost - b.cost);
 
-  // Half the time, a second one goes with it, just behind and alongside.
-  if (rand() < 0.5) {
-    for (const d of dolphins) {
-      if (d === who || d.phase !== "cruise") continue;
-      for (const side of [1, -1]) {
-        const off = side * who.len * 0.65, back = who.len * 0.3;
-        const x = bx - Math.sin(ba) * off - Math.cos(ba) * back;
-        const y = by + Math.cos(ba) * off - Math.sin(ba) * back;
-        if (reach(d, x, y, ba) === Infinity || !laneClear(x, y, ba, d.len, w)) continue;
-        startRunup(d, x, y, ba);
-        d.pace = clamp(d.pathLen / d.len / (who.pathLen / who.len), 0.75, 1.5);
-        return true;
-      }
+  // Alone, with a friend, or three together. Take the easiest start that
+  // enough of them can make.
+  const roll = rand();
+  const want = roll < 0.45 ? 0 : roll < 0.8 ? 1 : 2;
+  let first = starts[0];
+  let others: Start[] = [];
+  if (want)
+    for (const s of starts.slice(0, 24)) {
+      const found = companions(pod, w, s, want);
+      if (found.length <= others.length) continue;
+      [first, others] = [s, found];
+      if (found.length === want) break;
     }
+  startRunup(first.d, first.x, first.y, first.a);
+  for (const o of others) {
+    startRunup(o.d, o.x, o.y, o.a);
+    o.d.pace = clamp(o.d.pathLen / o.d.len / (first.d.pathLen / first.d.len), 0.75, 1.5);
   }
   return true;
 }
@@ -409,21 +432,28 @@ function steer(d: Dolphin, pod: Pod, w: PodWorld, dt: number) {
   for (const o of pod.dolphins) {
     if (o === d) continue;
     const ex = o.x - d.x, ey = o.y - d.y;
-    const dist = Math.hypot(ex, ey) || 1;
-    const keep = L * 0.75;
-    if (dist < keep) {
-      dx -= (ex / dist) * ((keep - dist) / keep) * 2.5;
-      dy -= (ey / dist) * ((keep - dist) / keep) * 2.5;
+    // Room now, and where both will be shortly: they turn too slowly to wait.
+    const vx = Math.cos(o.a) * o.v - Math.cos(d.a) * d.v, vy = Math.sin(o.a) * o.v - Math.sin(d.a) * d.v;
+    const keep = L * 1.05;
+    for (const ahead of [0, 0.8, 1.6]) {
+      const qx = ex + vx * ahead, qy = ey + vy * ahead;
+      const dist = Math.hypot(qx, qy) || 1;
+      if (dist >= keep) continue;
+      const push = ((keep - dist) / keep) * (ahead ? 3 : 4);
+      dx -= (qx / dist) * push;
+      dy -= (qy / dist) * push;
+      // Coming up behind someone: ease off.
+      if (ex * Math.cos(d.a) + ey * Math.sin(d.a) > 0) speed *= 0.9;
     }
-    dx += Math.cos(o.a) * 0.3;
-    dy += Math.sin(o.a) * 0.3;
+    dx += (Math.cos(o.a) * 0.6) / (pod.dolphins.length - 1);
+    dy += (Math.sin(o.a) * 0.6) / (pod.dolphins.length - 1);
     cx += ex;
     cy += ey;
     n++;
   }
   if (n) {
     const gap = Math.hypot(cx / n, cy / n);
-    const pull = clamp(gap / (L * 2) - 0.3, 0, 2) * 0.9;
+    const pull = clamp(gap / (L * 2) - 0.3, 0, 2) * 1.1;
     dx += (cx / n / (gap || 1)) * pull;
     dy += (cy / n / (gap || 1)) * pull;
     // Fall behind, hurry up.

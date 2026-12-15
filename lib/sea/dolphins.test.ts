@@ -92,14 +92,24 @@ describe("the dolphins", () => {
     expect(run(createPod(W, H), 60, { scrolling: true }).filter((e) => e.type === "exit")).toHaveLength(0);
   });
 
-  it("keeps at most two in the air", () => {
+  it("leaps up to three together, never more", () => {
     const pod = createPod(W, H, 3);
     let most = 0;
-    run(pod, 240, {}, () => {
+    run(pod, 600, {}, () => {
       most = Math.max(most, pod.dolphins.filter((d) => d.phase === "air").length);
     });
-    expect(most).toBeGreaterThan(0);
-    expect(most).toBeLessThanOrEqual(2);
+    expect(most).toBe(3);
+  });
+
+  it("gives each other room", () => {
+    const pod = createPod(W, H);
+    let close = 0, n = 0;
+    run(pod, 240, { avoid: [NAV, HERO] }, () => {
+      n++;
+      const ds = pod.dolphins;
+      if (ds.some((a, i) => ds.some((b, j) => j > i && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < a.len * 0.4))) close++;
+    });
+    expect(close / n).toBeLessThan(0.02);
   });
 
   it("breathes", () => {
@@ -113,8 +123,8 @@ describe("the dolphins", () => {
     run(pod, 120, { avoid: [NAV, HERO] }, (_, t) => {
       if (t < 20) return;
       n++;
-      const cx = pod.dolphins.reduce((s, d) => s + d.x, 0) / 3;
-      const cy = pod.dolphins.reduce((s, d) => s + d.y, 0) / 3;
+      const cx = pod.dolphins.reduce((s, d) => s + d.x, 0) / pod.dolphins.length;
+      const cy = pod.dolphins.reduce((s, d) => s + d.y, 0) / pod.dolphins.length;
       if (pod.dolphins.some((d) => Math.hypot(d.x - cx, d.y - cy) > d.len * 5)) far++;
       for (const d of pod.dolphins) expect(Math.abs(d.x - W / 2)).toBeLessThan(W * 1.2);
     });
@@ -144,8 +154,8 @@ describe("the dolphins", () => {
   });
 
   it("sends a smaller pod to phones", () => {
-    expect(createPod(390, 844).dolphins).toHaveLength(2);
-    expect(createPod(W, H).dolphins).toHaveLength(3);
+    expect(createPod(390, 844).dolphins).toHaveLength(3);
+    expect(createPod(W, H).dolphins).toHaveLength(5);
   });
 
   it("leaps below the hero's text on a phone", () => {
