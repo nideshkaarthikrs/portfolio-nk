@@ -61,6 +61,23 @@ describe("the reef's animals", () => {
     expect(avoidance(10, 10, [{ x: 100, y: 100, w: 300, h: 300 }], 10)).toEqual([0, 0]);
   });
 
+  it("leave room between the big ones of different kinds", () => {
+    const fish = cast(W, H, 11);
+    const big = fish.filter((f) => f.len > 60 && f.kind !== "tang");
+    let over = 0, n = 0;
+    for (let i = 0; i < 60 * 90; i++) {
+      step(fish, { W, H, t: i / 60, avoid: [], stir: null }, 1 / 60);
+      if (i < 600) continue;
+      for (let a = 0; a < big.length; a++)
+        for (let b = a + 1; b < big.length; b++) {
+          if (big[a].group && big[a].group === big[b].group) continue;
+          n++;
+          if (Math.hypot(big[a].x - big[b].x, big[a].y - big[b].y) < (big[a].len + big[b].len) * 0.3) over++;
+        }
+    }
+    expect(over / n).toBeLessThan(0.004);
+  });
+
   it("drift with the scroll, nearer ones faster", () => {
     const fish = cast(W, H, 3);
     const before = fish.map((f) => f.y);

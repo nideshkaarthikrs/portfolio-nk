@@ -73,6 +73,8 @@ export const SPEC: Record<Kind, { len: [number, number]; cruise: number; turn: n
 /** Who darts from a hand; the lionfish and the puffer stand their ground. */
 const SHY = new Set<Kind>(["tang", "yellowtang", "clown", "anthias", "parrot", "angel", "butterfly"]);
 const PROUD = new Set<Kind>(["lion", "puffer"]);
+/** Longer than this, px, and it takes up room. */
+const ROOM = 48;
 /** How long they stay puffed up, then how long before they mind again. */
 const HOLD = 2;
 const TIRED = 5;
@@ -228,6 +230,16 @@ export function step(animals: Animal[], w: World, dt: number) {
         dy += (cy / n / (f.len * 4)) * tether + (ay / n) * 0.5;
       }
     }
+
+    // The bigger ones go round each other.
+    if (f.len > ROOM)
+      for (const o of animals) {
+        if (o === f || o.len <= ROOM || (f.group && o.group === f.group)) continue;
+        const ex = o.x - f.x, ey = o.y - f.y, d = Math.hypot(ex, ey) || 1, keep = (f.len + o.len) * 0.75;
+        if (d >= keep) continue;
+        dx -= (ex / d) * ((keep - d) / keep) * 3;
+        dy -= (ey / d) * ((keep - d) / keep) * 3;
+      }
 
     // Soft walls a little outside the screen: they can leave and come back.
     if (f.x < -margin) dx += (-margin - f.x) / margin * 2;
