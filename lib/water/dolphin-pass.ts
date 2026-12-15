@@ -11,7 +11,27 @@ import type { Frame } from "./engine";
  * like the fish.
  */
 
-export type Seen = { under: boolean; air: boolean };
+/** A box on screen, css px: x0, y0, x1, y1. */
+type Box = [number, number, number, number];
+/** Where each layer was drawn, or null if nothing was. */
+export type Seen = { under: Box | null; air: Box | null; shade: Box | null };
+export const NOWHERE: Box = [0, 0, 0, 0];
+
+/** The box around some dolphins, their fins and flukes included. */
+function around(pod: Dolphin[], at: (x: number, y: number, z: number) => [number, number]): Box {
+  const b: Box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const d of pod) {
+    const m = d.len * 0.3;
+    for (let i = 0; i < SPINE * 3; i += 3) {
+      const [x, y] = at(d.spine[i], d.spine[i + 1], d.spine[i + 2]);
+      b[0] = Math.min(b[0], x - m);
+      b[1] = Math.min(b[1], y - m);
+      b[2] = Math.max(b[2], x + m);
+      b[3] = Math.max(b[3], y + m);
+    }
+  }
+  return b;
+}
 export type DolphinPass = NonNullable<ReturnType<typeof createDolphinPass>>;
 
 type Program = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
@@ -79,9 +99,18 @@ export function createDolphinPass(
   const colorBuf = gl.createRenderbuffer()!;
   const depthBuf = gl.createRenderbuffer()!;
   const outFbo = gl.createFramebuffer()!;
-  const samples = Math.min(opts.samples, gl.getParameter(gl.MAX_SAMPLES) as number);
+  const most = Math.min(opts.samples, gl.getParameter(gl.MAX_SAMPLES) as number);
   let w = 0;
   let h = 0;
+  // Everything below touches only the box it needs: on a big screen, clearing
+  // and resolving all of it would cost more than the dolphins do.
+  let rect = [0, 0, 0, 0];
+  const keepTo = (b: Box, css: [number, number], bw: number, bh: number) => {
+    const kx = bw / css[0], ky = bh / css[1];
+    const x0 = Math.max(Math.floor(b[0] * kx), 0), y0 = Math.max(Math.floor(b[1] * ky), 0);
+    rect = [x0, y0, Math.max(Math.min(Math.ceil(b[2] * kx), bw), x0), Math.max(Math.min(Math.ceil(b[3] * ky), bh), y0)];
+    gl.scissor(x0, y0, rect[2] - x0, rect[3] - y0);
+  };
 
   const drawBodies = (pod: Dolphin[], layer: 0 | 1 | 2) => {
     gl.uniform1f(body.u.uLayer, layer);
@@ -122,7 +151,8 @@ export function createDolphinPass(
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawFbo);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, outFbo);
     gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    const [a, b, c, d] = rect;
+    gl.blitFramebuffer(a, b, c, d, a, b, c, d, gl.COLOR_BUFFER_BIT, gl.NEAREST);
   };
 
   return {
@@ -133,6 +163,8 @@ export function createDolphinPass(
     resize(nw: number, nh: number) {
       if (nw === w && nh === h) return;
       [w, h] = [nw, nh];
+      // Past about 1440p the pixels are fine enough for fewer samples.
+      const samples = w * h > 3.5e6 ? Math.min(most, 2) : most;
       for (const tex of [under, air]) {
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -153,7 +185,8 @@ export function createDolphinPass(
     draw(all: Dolphin[], drops: Spray | null, f: Frame, css: [number, number]): Seen {
       const pod = all.filter((d) => d.x > -d.len * 1.5 && d.x < css[0] + d.len * 1.5 && d.y > -d.len * 1.5 && d.y < css[1] + d.len * 2);
       const wet = drops && drops.count ? drops : null;
-      if (!pod.length && !wet) return { under: false, air: false };
+      const seen: Seen = { under: null, air: null, shade: null };
+      if (!pod.length && !wet) return seen;
       const { u } = body;
       gl.useProgram(body.p);
       gl.bindVertexArray(vao);
@@ -165,7 +198,11 @@ export function createDolphinPass(
       gl.uniform3f(u.uLight, f.light[0] / 255, f.light[1] / 255, f.light[2] / 255);
       gl.clearColor(0, 0, 0, 0);
 
+      const tilted = (x: number, y: number, z: number): [number, number] => [x, y - z * TILT];
+      gl.enable(gl.SCISSOR_TEST);
       if (pod.length) {
+        seen.shade = around(pod, (x, y, z) => [x + 0.35 * Math.max(z + 80, 0), y + 0.55 * Math.max(z + 80, 0)]);
+        keepTo(seen.shade, css, Math.max(w >> 1, 1), Math.max(h >> 1, 1));
         gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadow, 0);
         gl.viewport(0, 0, Math.max(w >> 1, 1), Math.max(h >> 1, 1));
@@ -176,6 +213,8 @@ export function createDolphinPass(
       gl.enable(gl.DEPTH_TEST);
       gl.viewport(0, 0, w, h);
       if (pod.length) {
+        seen.under = around(pod, tilted);
+        keepTo(seen.under, css, w, h);
         gl.bindFramebuffer(gl.FRAMEBUFFER, drawFbo);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         drawBodies(pod, 1);
@@ -187,8 +226,17 @@ export function createDolphinPass(
         for (let i = 2; i < SPINE * 3; i += 3) if (d.spine[i] > -d.len * 0.22) return true;
         return false;
       });
-      const above = out.length > 0 || wet !== null;
-      if (above) {
+      if (out.length || wet) {
+        const b = (seen.air = around(out, tilted));
+        if (wet)
+          for (let i = 0; i < wet.count * STRIDE; i += STRIDE) {
+            const x = wet.data[i], y = wet.data[i + 1] - wet.data[i + 2] * TILT;
+            b[0] = Math.min(b[0], x - 16);
+            b[1] = Math.min(b[1], y - 16);
+            b[2] = Math.max(b[2], x + 16);
+            b[3] = Math.max(b[3], y + 16);
+          }
+        keepTo(b, css, w, h);
         gl.bindFramebuffer(gl.FRAMEBUFFER, drawFbo);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         drawBodies(out, 2);
@@ -196,9 +244,10 @@ export function createDolphinPass(
         resolveTo(air);
       }
       gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.SCISSOR_TEST);
       gl.bindVertexArray(null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      return { under: pod.length > 0, air: above };
+      return seen;
     },
 
     dispose() {

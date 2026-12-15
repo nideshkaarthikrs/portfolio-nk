@@ -91,9 +91,15 @@ export type Pod = {
   rand: () => number;
 };
 
+/** How many swim here: phones get a smaller pod. */
+export const podSize = (W: number) => (W < 700 ? 2 : 3);
+
+/** Is anyone in the middle of a leap? */
+export const leaping = (pod: Pod) => pod.dolphins.some((d) => d.phase === "runup" || d.phase === "air" || d.phase === "reenter");
+
 export function createPod(W: number, H: number, seed = 7): Pod {
   const rand = rng(seed);
-  const phone = W < 700;
+  const phone = podSize(W) === 2;
   const scale = phone ? 0.8 : Math.min(1.45, Math.max(1, W / 1100));
   const sizes = phone ? [1, 0.95] : [1, 0.94, 0.7];
   // They arrive from the right, into the open water beside the hero's words
@@ -265,8 +271,7 @@ export function stepPod(pod: Pod, w: PodWorld, dt: number): SeaEvent[] {
   const say = (type: SeaEvent["type"], d: Dolphin, x = d.x, y = d.y) => events.push({ type, x, y, a: d.a, len: d.len });
 
   // ---- wanting to leap -----------------------------------------------------
-  const busy = dolphins.some((d) => d.phase === "runup" || d.phase === "air" || d.phase === "reenter");
-  if (!busy) {
+  if (!leaping(pod)) {
     const was = pod.nextLeap;
     pod.nextLeap -= dt;
     if (pod.nextLeap <= 0) {

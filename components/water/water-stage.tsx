@@ -8,7 +8,7 @@ import { createWater, type WaterEngine } from "@/lib/water/engine";
 import { easeDay, haloAt, lightAt, scrollToDay, toHex, toneAt, waterAt } from "@/lib/water/day";
 import { water } from "@/lib/water/bus";
 import { cast, scrollBy, step as swim, type Animal, type Rect, type World } from "@/lib/sea/swim";
-import { createPod, GRAVITY, requestLeap, scrollPod, stepPod, type Pod, type PodWorld, type SeaEvent } from "@/lib/sea/dolphins";
+import { createPod, GRAVITY, leaping, podSize, requestLeap, scrollPod, stepPod, type Pod, type PodWorld, type SeaEvent } from "@/lib/sea/dolphins";
 import { paintCast } from "@/lib/sea/paint";
 import { createSpray, emit, scrollSpray, shed, stepSpray } from "@/lib/sea/spray";
 import { paintSeabed } from "@/lib/sea/reef";
@@ -306,6 +306,12 @@ export function WaterStage() {
     let lastPaint = "";
     const tick =({ delta }: { delta: number }) => {
       if (document.hidden) return;
+      // Turned to or from a phone's width: a pod that fits, once nobody's in the air.
+      if (pod.dolphins.length !== podSize(engine.width) && !leaping(pod)) {
+        pod = newPod();
+        engine.setPod(pod.dolphins);
+        maskDirty = true;
+      }
       const dt = Math.min(delta / 1000, 0.1);
       const y = scrollRef.current;
       const dy = y - lastY;
@@ -388,18 +394,15 @@ export function WaterStage() {
         if (disposed) return;
         paintBed();
         if (Math.abs(animals.length - cast(engine.width, engine.height).length) > 2) animals = cast(engine.width, engine.height);
-        if (pod.dolphins.length !== (engine.width < 700 ? 2 : 3)) {
-          pod = newPod();
-          engine.setPod(pod.dolphins);
-        }
       }, 200);
     };
     const ro = new ResizeObserver(onResize);
     ro.observe(canvas);
     // The page grows as fonts and images load: the seabed must reach its end.
+    let bedTimer = 0;
     const pageRo = new ResizeObserver(() => {
-      window.clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(() => !disposed && paintBed(), 250);
+      window.clearTimeout(bedTimer);
+      bedTimer = window.setTimeout(() => !disposed && paintBed(), 250);
     });
     pageRo.observe(document.body);
 
@@ -420,6 +423,7 @@ export function WaterStage() {
       cancelFrame(tick);
       window.clearTimeout(intro);
       window.clearTimeout(resizeTimer);
+      window.clearTimeout(bedTimer);
       ro.disconnect();
       pageRo.disconnect();
       window.removeEventListener("pointermove", onMove);

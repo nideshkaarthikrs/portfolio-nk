@@ -86,8 +86,12 @@ uniform sampler2D uShadow;  // r: shadows of what floats on the surface
 uniform sampler2D uPodUnder;   // the dolphins, the part in the water
 uniform sampler2D uPodAir;     // the part out of it
 uniform sampler2D uPodShadow;  // r: their shadow on the sand
-uniform float uHasPod;
-uniform float uHasPodAir;
+// Where each of those was drawn, css px (x0, y0, x1, y1): outside it they hold
+// nothing, and most of the screen is outside.
+uniform vec4 uPodBox;
+uniform vec4 uPodAirBox;
+uniform vec4 uPodShadeBox;
+uniform float uFoamLag;     // drift the simulation hasn't applied yet, uv
 uniform float uFoamScroll;  // css px the foam has drifted, so its pattern goes with it
 uniform vec2 uTexel;
 uniform vec2 uPx;          // viewport, css px
@@ -105,6 +109,8 @@ uniform vec3 uWater;
 uniform vec3 uLight;
 in vec2 vUv;
 out vec4 frag;
+
+bool within(vec2 p, vec4 b){ return p.x > b.x && p.y > b.y && p.x < b.z && p.y < b.w; }
 
 float hash(vec2 p){ p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
 vec2 hash2(vec2 p){ return vec2(hash(p), hash(p + 19.19)); }
@@ -202,13 +208,15 @@ void main(){
 
   // The dolphins: nearest the surface, so they shade everything below them
   // and the water takes the least from them.
-  if (uHasPod > 0.5) {
+  if (within(bed, uPodShadeBox)) {
     float onSand = 0.0;
-    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++)
-      onSand += texture(uPodShadow, (bed + vec2(x, y) * 2.6) / uPx).r;
-    onSand /= 25.0;
-    col *= 1.0 - 0.3 * onSand * (1.0 - night * 0.7);
-    vec4 pod = texture(uPodUnder, (px + bent * 0.7) / uPx);
+    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++)
+      onSand += texture(uPodShadow, (bed + (vec2(x, y) - 1.5) * 3.4) / uPx).r;
+    col *= 1.0 - 0.3 * onSand / 16.0 * (1.0 - night * 0.7);
+  }
+  vec2 podP = px + bent * 0.7;
+  if (within(podP, uPodBox)) {
+    vec4 pod = texture(uPodUnder, podP / uPx);
     // By night the glowing water lights them a little, or they'd be lost in it.
     col = col * (1.0 - pod.a) + mix(pod.rgb * tint, uWater * pod.a, absorb * 0.35) + pod.rgb * mix(uLight, vec3(0.6, 0.85, 0.9), 0.4) * 0.3 * night;
   }
@@ -238,7 +246,7 @@ void main(){
 
   // Foam: solid where it's fresh, breaking into lace as it goes, over a
   // cloud of bubbles just under the surface.
-  float foam = S.a;
+  float foam = texture(uState, vUv - vec2(0.0, uFoamLag)).a;
   if (foam > 0.004) {
     vec2 q = px + bent * 0.25 + vec2(0.0, uFoamScroll);
     q += (vec2(noise(q * 0.045 + uTime * 0.18), noise(q * 0.045 - uTime * 0.15 + 9.0)) - 0.5) * 14.0;
@@ -252,7 +260,7 @@ void main(){
   }
 
   // Whatever of a dolphin is out of the water is in front of all of it.
-  if (uHasPodAir > 0.5) {
+  if (within(px, uPodAirBox)) {
     vec4 pod = texture(uPodAir, px / uPx);
     col = col * (1.0 - pod.a) + pod.rgb;
   }

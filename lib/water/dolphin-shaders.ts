@@ -137,7 +137,7 @@ void main(){
     float haze = clamp(-vWorld.z / (uLen * 0.4), 0.0, 1.0) * 0.3;
     vec3 col = mix(base * lit, uWater, haze);
     // By night the glow in the water catches its edges.
-    col += uLight * pow(1.0 - max(dot(N, V), 0.0), 2.5) * 0.4 * smoothstep(0.5, 1.0, uDay);
+    col += uLight * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.5) * 0.4 * smoothstep(0.5, 1.0, uDay);
     o = vec4(min(col, 1.0), 1.0);
     return;
   }
@@ -158,7 +158,7 @@ void main(){
   float gloss = pow(max(dot(Nw, H), 0.0), 110.0) * 0.95 + pow(max(dot(Nw, H), 0.0), 22.0) * 0.16;
   // The fins are thin and matte; flat on to the sun they'd flash white.
   col += beam * gloss * mix(1.0, 0.6, night) * (vPart > 0.5 ? 0.18 : 1.0);
-  float rim = pow(1.0 - max(dot(N, V), 0.0), 3.5);
+  float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.5);
   col = mix(col, mix(sky, uLight * 0.75, night), rim * mix(0.35, 0.75, night));
   // Still wet where it meets the sea: darker right at the waterline.
   col *= mix(0.78, 1.0, smoothstep(0.0, uLen * 0.03, vWorld.z));

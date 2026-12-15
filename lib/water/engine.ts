@@ -1,6 +1,6 @@
 import type { Dolphin } from "@/lib/sea/dolphins";
 import type { Spray } from "@/lib/sea/spray";
-import { createDolphinPass } from "./dolphin-pass";
+import { createDolphinPass, NOWHERE } from "./dolphin-pass";
 import { MAX_CLEAR, MAX_DROPS, MAX_FOAM, RENDER, STEP, VERT } from "./shaders";
 
 /**
@@ -68,7 +68,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
   const du = locs(drawP, [
     "uState", "uBed", "uCast", "uShadow", "uTexel", "uPx", "uRes", "uBedSize", "uTime", "uDay",
     "uScroll", "uParallax", "uTile", "uHasBed", "uHasCast", "uHasShadow", "uWater", "uLight",
-    "uPodUnder", "uPodAir", "uPodShadow", "uHasPod", "uHasPodAir", "uFoamScroll",
+    "uPodUnder", "uPodAir", "uPodShadow", "uPodBox", "uPodAirBox", "uPodShadeBox", "uFoamScroll", "uFoamLag",
   ]);
 
   const texture = (filter: number) => {
@@ -190,6 +190,8 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     /** The foam drifts with the page, like the dolphins that made it. */
     scrollFoam(dy: number) {
       foamDrift += dy / cssH;
+      // Foam made since the last tick hasn't been laid down yet: it moves too.
+      for (let i = 1; i < foams.length; i += 4) foams[i] += dy / cssH;
       foamScroll += dy;
     },
 
@@ -278,8 +280,10 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       gl.uniform1i(du.uPodUnder, 4);
       gl.uniform1i(du.uPodAir, 5);
       gl.uniform1i(du.uPodShadow, 6);
-      gl.uniform1f(du.uHasPod, seen?.under ? 1 : 0);
-      gl.uniform1f(du.uHasPodAir, seen?.air ? 1 : 0);
+      gl.uniform4fv(du.uPodBox, seen?.under ?? NOWHERE);
+      gl.uniform4fv(du.uPodAirBox, seen?.air ?? NOWHERE);
+      gl.uniform4fv(du.uPodShadeBox, seen?.shade ?? NOWHERE);
+      gl.uniform1f(du.uFoamLag, foamDrift);
       gl.uniform1f(du.uFoamScroll, foamScroll);
       gl.uniform1i(du.uState, 0);
       gl.uniform1i(du.uBed, 1);

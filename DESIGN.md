@@ -116,7 +116,8 @@ The only 3D animals: a leap has no arc from straight above, so they can't be pai
   dots. Landings scatter the small fish.
 - **Night:** moonlit grey in the air. Foam and spray glow the plankton's teal.
 - **Reduced motion:** the pod holds still underwater. **No WebGL2:** no dolphins.
-- **Cost:** about 0.8 ms a frame on an M4 Pro at 1440 × 900; passes nobody is in are skipped.
+- **Cost:** each pass clears, draws and samples only the box the pod is in, so a large screen costs
+  little more than a small one (about 0.2 ms of GPU time at 4K on an M4 Pro).
 - **In development:** `__sea.leap()` in the console asks for a leap.
 
 ## A clear sea, and every piece of text stays readable
