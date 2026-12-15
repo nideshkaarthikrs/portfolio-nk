@@ -8,14 +8,22 @@ import { createWater, type WaterEngine } from "@/lib/water/engine";
 import { easeDay, haloAt, lightAt, scrollToDay, toHex, toneAt, waterAt } from "@/lib/water/day";
 import { water } from "@/lib/water/bus";
 import { cast, scrollBy, step as swim, type Animal, type Rect, type World } from "@/lib/sea/swim";
-import { createPod, requestLeap, scrollPod, stepPod, type Pod, type PodWorld } from "@/lib/sea/dolphins";
+import { createPod, GRAVITY, requestLeap, scrollPod, stepPod, type Pod, type PodWorld, type SeaEvent } from "@/lib/sea/dolphins";
 import { paintCast } from "@/lib/sea/paint";
+import { createSpray, emit, scrollSpray, shed, stepSpray } from "@/lib/sea/spray";
 import { paintSeabed } from "@/lib/sea/reef";
 
 const STEP = 1 / 60;
 const PARALLAX = 0.4;
 /** What's at the surface drifts with this much of the scroll. */
 const SURFACE = 0.5;
+/** What each thing a dolphin does to the water: push, width, foam, its width. Widths in body lengths. */
+const SPLASH: Record<SeaEvent["type"], [number, number, number, number]> = {
+  bulge: [0.04, 0.18, 0, 0],
+  exit: [0.055, 0.14, 0.8, 0.16],
+  entry: [0.09, 0.17, 1.2, 0.24],
+  breath: [0.05, 0.08, 0.2, 0.08],
+};
 
 /** The day the page's scroll asks for. */
 function targetDay(y: number) {
@@ -119,6 +127,43 @@ export function WaterStage() {
     };
     let pod = newPod();
     engine.setPod(pod.dolphins);
+    const spray = createSpray(phone ? 200 : undefined);
+    if (!still) engine.setSpray(spray);
+    const splash = (e: SeaEvent) => {
+      const [push, width, foam, spread] = SPLASH[e.type];
+      // Water never breaks evenly: a few uneven pushes and patches of foam,
+      // not one neat ring.
+      const near = (r: number) => (Math.random() - 0.5) * 2 * r * e.len;
+      for (let i = 0; i < 4; i++) engine.drop(e.x + near(0.13), e.y + near(0.11), push * (0.2 + 0.4 * Math.random()), e.len * width * (0.45 + 0.5 * Math.random()));
+      if (foam) {
+        engine.foam(e.x, e.y, foam * 0.6, e.len * spread * 0.6);
+        for (let i = 0; i < 4; i++) engine.foam(e.x + near(spread), e.y + near(spread * 0.8), foam * (0.2 + 0.4 * Math.random()), e.len * spread * (0.25 + 0.5 * Math.random()));
+      }
+      emit(spray, e, Math.random);
+      // The small fish near a landing scatter, as they do from a hand.
+      if (e.type === "entry") world.stir = { x: e.x, y: e.y, age: 0 };
+    };
+    // While a body is passing through the surface, it keeps churning there.
+    const churn = (d: Pod["dolphins"][number]) => {
+      if (d.phase !== "air" && d.phase !== "reenter") return;
+      const s = d.spine;
+      for (let i = 5; i < s.length; i += 3) {
+        const a = s[i - 3], b = s[i];
+        if (a > 0 === b > 0) continue;
+        const u = a / (a - b);
+        engine.foam(s[i - 5] + (s[i - 2] - s[i - 5]) * u, s[i - 4] + (s[i - 1] - s[i - 4]) * u, 0.05, d.len * 0.09);
+        return;
+      }
+    };
+    const swimPod = () => {
+      podWorld.t = time;
+      for (const e of stepPod(pod, podWorld, STEP)) splash(e);
+      for (const d of pod.dolphins) {
+        churn(d);
+        shed(spray, d, STEP, Math.random);
+      }
+      stepSpray(spray, GRAVITY * pod.dolphins[0].len, STEP);
+    };
     // How fast the page is moving: nobody starts a leap in a moving sea.
     let pace = 0;
     if (process.env.NODE_ENV === "development") Object.assign(window, { __sea: { leap: () => requestLeap(pod), pod: () => pod } });
@@ -284,6 +329,8 @@ export function WaterStage() {
       if (dy) {
         scrollBy(animals, dy * (1 - PARALLAX) * 0.6);
         scrollPod(pod, dy * SURFACE);
+        scrollSpray(spray, dy * SURFACE);
+        engine.scrollFoam(dy * SURFACE);
       }
       pace += (Math.abs(dy) / Math.max(dt, 0.001) - pace) * (1 - Math.exp(-dt / 0.12));
       podWorld.scrolling = pace > 400;
@@ -296,8 +343,7 @@ export function WaterStage() {
         world.t = time;
         if (world.stir) world.stir.age += STEP;
         swim(animals, world, STEP);
-        podWorld.t = time;
-        stepPod(pod, podWorld, STEP);
+        swimPod();
         acc -= STEP;
         steps++;
       }

@@ -164,3 +164,48 @@ void main(){
   col *= mix(0.78, 1.0, smoothstep(0.0, uLen * 0.03, vWorld.z));
   o = vec4(col, 1.0);
 }`;
+
+
+/** Droplets: soft points in the same space, drawn over the bodies. */
+export const SPRAY_VERT = /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec2 aDrop;  // size (css px), seconds left
+layout(location = 2) in vec3 aVel;
+uniform vec2 uPx;
+uniform float uTilt;
+uniform float uDpr;
+out float vFade;
+out vec2 vAlong;
+out float vLong;
+void main(){
+  float depth = dot(aPos, normalize(vec3(0.0, uTilt, 1.0)));
+  gl_Position = vec4(vec2(aPos.x, aPos.y - aPos.z * uTilt) / uPx * 2.0 - 1.0, clamp(-depth / 8000.0, -0.99, 0.99), 1.0);
+  // Fast drops blur into short streaks along their path.
+  vec2 v = vec2(aVel.x, aVel.y - aVel.z * uTilt);
+  float speed = length(v);
+  vAlong = speed > 1.0 ? v / speed : vec2(1.0, 0.0);
+  vLong = 1.0 + min(speed * 0.011 / aDrop.x, 3.5);
+  gl_PointSize = max(aDrop.x * 1.5 * vLong, 1.5) * uDpr;
+  vFade = clamp(aDrop.y * 4.0, 0.0, 1.0);
+}`;
+
+export const SPRAY_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+in float vFade;
+in vec2 vAlong;
+in float vLong;
+uniform float uDay;
+uniform vec3 uWater;
+uniform vec3 uLight;
+out vec4 o;
+void main(){
+  // These are drawn y-down, so the point's own y runs the other way.
+  vec2 p = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) - 0.5;
+  vec2 q = vec2(dot(p, vAlong), dot(p, vec2(-vAlong.y, vAlong.x)) * vLong);
+  float a = smoothstep(0.5, 0.18, length(q)) * vFade * mix(0.95, 0.6, (vLong - 1.0) / 3.5);
+  float night = smoothstep(0.4, 1.0, uDay);
+  // Lit from the upper left, like everything else; the plankton's glow by night.
+  vec3 col = mix(mix(uWater, vec3(1.0), 0.72 - p.y * 0.5 - p.x * 0.3), uLight * 0.85, night * 0.8);
+  o = vec4(min(col, 1.0) * a, a);
+}`;

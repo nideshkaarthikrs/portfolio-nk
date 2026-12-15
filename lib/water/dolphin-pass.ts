@@ -1,6 +1,7 @@
 import { buildDolphin } from "@/lib/sea/dolphin-mesh";
 import { SPINE, TILT, type Dolphin } from "@/lib/sea/dolphins";
-import { BODY_FRAG, BODY_VERT } from "./dolphin-shaders";
+import { STRIDE, type Spray } from "@/lib/sea/spray";
+import { BODY_FRAG, BODY_VERT, SPRAY_FRAG, SPRAY_VERT } from "./dolphin-shaders";
 import type { Frame } from "./engine";
 
 /**
@@ -21,9 +22,15 @@ export function createDolphinPass(
   opts: { samples: number },
 ) {
   const p = link(BODY_VERT, BODY_FRAG);
-  if (!p) return null;
+  const q = link(SPRAY_VERT, SPRAY_FRAG);
+  if (!p || !q) return null;
   const names = ["uSpine", "uPx", "uTilt", "uLen", "uRoll", "uPh", "uBeat", "uFlat", "uLayer", "uTime", "uDay", "uWater", "uLight"];
   const body: Program = { p, u: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) };
+
+  const spray: Program = {
+    p: q,
+    u: Object.fromEntries(["uPx", "uTilt", "uDpr", "uDay", "uWater", "uLight"].map((n) => [n, gl.getUniformLocation(q, n)])),
+  };
 
   const mesh = buildDolphin();
   const vao = gl.createVertexArray();
@@ -39,6 +46,17 @@ export function createDolphinPass(
     gl.vertexAttribPointer(i, size, gl.FLOAT, false, 28, at * 4);
     return at + size;
   }, 0);
+  const dropVao = gl.createVertexArray();
+  const dropVbo = gl.createBuffer();
+  let dropRoom = 0;
+  gl.bindVertexArray(dropVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, dropVbo);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, STRIDE * 4, 0);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, STRIDE * 4, 24);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2, 3, gl.FLOAT, false, STRIDE * 4, 12);
   gl.bindVertexArray(null);
 
   // One multisampled buffer drawn twice, resolved into a texture each time.
@@ -77,6 +95,29 @@ export function createDolphinPass(
       gl.drawElements(gl.TRIANGLES, mesh.indices.length, gl.UNSIGNED_SHORT, 0);
     }
   };
+  const drawSpray = (s: Spray, f: Frame, css: [number, number]) => {
+    const { u } = spray;
+    gl.useProgram(spray.p);
+    gl.bindVertexArray(dropVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dropVbo);
+    if (dropRoom !== s.data.byteLength) {
+      dropRoom = s.data.byteLength;
+      gl.bufferData(gl.ARRAY_BUFFER, dropRoom, gl.DYNAMIC_DRAW);
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.data, 0, s.count * STRIDE);
+    gl.uniform2f(u.uPx, css[0], css[1]);
+    gl.uniform1f(u.uTilt, TILT);
+    gl.uniform1f(u.uDpr, w / css[0]);
+    gl.uniform1f(u.uDay, f.day);
+    gl.uniform3f(u.uWater, f.water[0] / 255, f.water[1] / 255, f.water[2] / 255);
+    gl.uniform3f(u.uLight, f.light[0] / 255, f.light[1] / 255, f.light[2] / 255);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.drawArrays(gl.POINTS, 0, s.count);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  };
   const resolveTo = (tex: WebGLTexture) => {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawFbo);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, outFbo);
@@ -109,9 +150,10 @@ export function createDolphinPass(
     },
 
     /** Draws whoever is in view. Layers nobody is in are skipped. */
-    draw(all: Dolphin[], f: Frame, css: [number, number]): Seen {
+    draw(all: Dolphin[], drops: Spray | null, f: Frame, css: [number, number]): Seen {
       const pod = all.filter((d) => d.x > -d.len * 1.5 && d.x < css[0] + d.len * 1.5 && d.y > -d.len * 1.5 && d.y < css[1] + d.len * 2);
-      if (!pod.length) return { under: false, air: false };
+      const wet = drops && drops.count ? drops : null;
+      if (!pod.length && !wet) return { under: false, air: false };
       const { u } = body;
       gl.useProgram(body.p);
       gl.bindVertexArray(vao);
@@ -123,34 +165,40 @@ export function createDolphinPass(
       gl.uniform3f(u.uLight, f.light[0] / 255, f.light[1] / 255, f.light[2] / 255);
       gl.clearColor(0, 0, 0, 0);
 
-      gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadow, 0);
-      gl.viewport(0, 0, Math.max(w >> 1, 1), Math.max(h >> 1, 1));
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      drawBodies(pod, 0);
+      if (pod.length) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadow, 0);
+        gl.viewport(0, 0, Math.max(w >> 1, 1), Math.max(h >> 1, 1));
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        drawBodies(pod, 0);
+      }
 
       gl.enable(gl.DEPTH_TEST);
       gl.viewport(0, 0, w, h);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, drawFbo);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      drawBodies(pod, 1);
-      resolveTo(under);
+      if (pod.length) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, drawFbo);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        drawBodies(pod, 1);
+        resolveTo(under);
+      }
 
       // The fin stands a fifth of a body length above the spine.
       const out = pod.filter((d) => {
         for (let i = 2; i < SPINE * 3; i += 3) if (d.spine[i] > -d.len * 0.22) return true;
         return false;
       });
-      if (out.length) {
+      const above = out.length > 0 || wet !== null;
+      if (above) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, drawFbo);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         drawBodies(out, 2);
+        if (wet) drawSpray(wet, f, css);
         resolveTo(air);
       }
       gl.disable(gl.DEPTH_TEST);
       gl.bindVertexArray(null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      return { under: true, air: out.length > 0 };
+      return { under: pod.length > 0, air: above };
     },
 
     dispose() {
@@ -161,8 +209,11 @@ export function createDolphinPass(
       gl.deleteRenderbuffer(depthBuf);
       gl.deleteBuffer(vbo);
       gl.deleteBuffer(ibo);
+      gl.deleteBuffer(dropVbo);
       gl.deleteVertexArray(vao);
+      gl.deleteVertexArray(dropVao);
       gl.deleteProgram(body.p);
+      gl.deleteProgram(spray.p);
     },
   };
 }

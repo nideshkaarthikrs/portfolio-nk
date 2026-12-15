@@ -3,7 +3,8 @@
  *
  *  STEP   advances the surface one tick. r = height, g = last height,
  *         b = clarity: how clear the water is right here. Stirring adds
- *         clarity, it spreads a little and fades.
+ *         clarity, it spreads a little and fades. a = foam, left by the
+ *         dolphins: it spreads, fades and drifts with the page's scroll.
  *  RENDER looks down through that surface at the reef: the seabed (painted
  *         once, scrolled with parallax) and the animals (painted every
  *         frame). The surface bends the view and focuses the light; clear
@@ -13,6 +14,7 @@
 
 export const MAX_DROPS = 16;
 export const MAX_CLEAR = 12;
+export const MAX_FOAM = 12;
 
 export const VERT = /* glsl */ `#version 300 es
 out vec2 vUv;
@@ -31,6 +33,9 @@ uniform int uDropCount;
 uniform vec4 uDrops[${MAX_DROPS}];
 uniform int uClearCount;
 uniform vec4 uClear[${MAX_CLEAR}];
+uniform int uFoamCount;
+uniform vec4 uFoam[${MAX_FOAM}];
+uniform float uFoamDrift;  // how far the foam moves up this tick, in uv
 in vec2 vUv;
 out vec4 o;
 
@@ -56,10 +61,20 @@ void main(){
   float k = mix(c.b, (l.b + r.b + u.b + d.b) * 0.25, 0.18) * 0.9895;
   for (int i = 0; i < ${MAX_CLEAR}; i++) { if (i >= uClearCount) break; k += splat(vUv, uClear[i]); }
 
+  // Foam: the same, but it rides along when the page scrolls.
+  vec2 fuv = vUv - vec2(0.0, uFoamDrift), fs = uTexel * 1.5;
+  float foam = 0.0;
+  if (fuv.y > 0.0 && fuv.y < 1.0) {
+    float round = (texture(uState, fuv + fs).a + texture(uState, fuv - fs).a
+      + texture(uState, fuv + vec2(fs.x, -fs.y)).a + texture(uState, fuv + vec2(-fs.x, fs.y)).a) * 0.25;
+    foam = mix(texture(uState, fuv).a, round, 0.07) * 0.985 - 0.0004;
+  }
+  for (int i = 0; i < ${MAX_FOAM}; i++) { if (i >= uFoamCount) break; foam += splat(vUv, uFoam[i]); }
+
   // Soak up waves at the rim so nothing rings off the edges.
   vec2 e = min(vUv, 1.0 - vUv);
   h *= mix(0.92, 1.0, smoothstep(0.0, 0.025, min(e.x, e.y)));
-  o = vec4(clamp(h, -1.5, 1.5), c.r, clamp(k, 0.0, 1.2), 1.0);
+  o = vec4(clamp(h, -1.5, 1.5), c.r, clamp(k, 0.0, 1.2), clamp(foam, 0.0, 1.3));
 }`;
 
 export const RENDER = /* glsl */ `#version 300 es
@@ -73,6 +88,7 @@ uniform sampler2D uPodAir;     // the part out of it
 uniform sampler2D uPodShadow;  // r: their shadow on the sand
 uniform float uHasPod;
 uniform float uHasPodAir;
+uniform float uFoamScroll;  // css px the foam has drifted, so its pattern goes with it
 uniform vec2 uTexel;
 uniform vec2 uPx;          // viewport, css px
 uniform vec2 uRes;         // drawing buffer, device px
@@ -193,7 +209,8 @@ void main(){
     onSand /= 25.0;
     col *= 1.0 - 0.3 * onSand * (1.0 - night * 0.7);
     vec4 pod = texture(uPodUnder, (px + bent * 0.7) / uPx);
-    col = col * (1.0 - pod.a) + mix(pod.rgb * tint, uWater * pod.a, absorb * 0.35);
+    // By night the glowing water lights them a little, or they'd be lost in it.
+    col = col * (1.0 - pod.a) + mix(pod.rgb * tint, uWater * pod.a, absorb * 0.35) + pod.rgb * mix(uLight, vec3(0.6, 0.85, 0.9), 0.4) * 0.3 * night;
   }
   col *= lit;
 
@@ -218,6 +235,21 @@ void main(){
   vec3 H = normalize(vec3(-0.3, 0.45, 0.85) + vec3(0.0, 0.0, 1.0));
   float glint = pow(max(dot(N, H), 0.0), 160.0);
   col += glint * mix(vec3(1.0, 0.98, 0.9), uLight, uDay) * mix(0.9, 0.35, uDay);
+
+  // Foam: solid where it's fresh, breaking into lace as it goes, over a
+  // cloud of bubbles just under the surface.
+  float foam = S.a;
+  if (foam > 0.004) {
+    vec2 q = px + bent * 0.25 + vec2(0.0, uFoamScroll);
+    q += (vec2(noise(q * 0.045 + uTime * 0.18), noise(q * 0.045 - uTime * 0.15 + 9.0)) - 0.5) * 14.0;
+    float web = 1.0 - smoothstep(0.0, 0.34, cellEdge(q / 9.0, uTime * 0.35));
+    float grainy = noise(q * 0.55) * 0.45 + noise(q * 0.16 + 4.0) * 0.55;
+    float body = clamp(foam * 1.5, 0.0, 1.0);
+    float lace = smoothstep(1.02 - body, 1.5 - body, web * 0.5 + grainy * 0.75);
+    vec3 white = mix(mix(vec3(1.0), uWater, 0.06), uLight * 0.8, night);
+    col = mix(col, mix(uWater, white, 0.5), smoothstep(0.0, 0.9, foam) * 0.4);
+    col = mix(col, white, lace * smoothstep(0.0, 0.12, foam) * mix(0.75, 0.6, night));
+  }
 
   // Whatever of a dolphin is out of the water is in front of all of it.
   if (uHasPodAir > 0.5) {

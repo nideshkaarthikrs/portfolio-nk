@@ -1,6 +1,7 @@
 import type { Dolphin } from "@/lib/sea/dolphins";
+import type { Spray } from "@/lib/sea/spray";
 import { createDolphinPass } from "./dolphin-pass";
-import { MAX_CLEAR, MAX_DROPS, RENDER, STEP, VERT } from "./shaders";
+import { MAX_CLEAR, MAX_DROPS, MAX_FOAM, RENDER, STEP, VERT } from "./shaders";
 
 /**
  * The water, as a plain object around one WebGL2 context. It owns no loop:
@@ -63,11 +64,11 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
 
   const locs = (p: WebGLProgram, names: string[]) =>
     Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) as Record<string, WebGLUniformLocation | null>;
-  const su = locs(stepP, ["uState", "uTexel", "uAspect", "uDropCount", "uDrops", "uClearCount", "uClear"]);
+  const su = locs(stepP, ["uState", "uTexel", "uAspect", "uDropCount", "uDrops", "uClearCount", "uClear", "uFoamCount", "uFoam", "uFoamDrift"]);
   const du = locs(drawP, [
     "uState", "uBed", "uCast", "uShadow", "uTexel", "uPx", "uRes", "uBedSize", "uTime", "uDay",
     "uScroll", "uParallax", "uTile", "uHasBed", "uHasCast", "uHasShadow", "uWater", "uLight",
-    "uPodUnder", "uPodAir", "uPodShadow", "uHasPod", "uHasPodAir",
+    "uPodUnder", "uPodAir", "uPodShadow", "uHasPod", "uHasPodAir", "uFoamScroll",
   ]);
 
   const texture = (filter: number) => {
@@ -85,7 +86,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     const fbo = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.clearColor(0, 0, 0, 1);
+    gl.clearColor(0, 0, 0, 0);
     gl.viewport(0, 0, w, h);
     gl.clear(gl.COLOR_BUFFER_BIT);
     return { tex, fbo, w, h };
@@ -124,14 +125,19 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
   // The dolphins. If their pass can't be made, the sea goes on without them.
   const podPass = createDolphinPass(gl, link, { samples: opts.samples });
   let pod: Dolphin[] = [];
+  let spray: Spray | null = null;
 
   let cssW = 1;
   let cssH = 1;
 
   const drops: number[] = [];
   const clears: number[] = [];
+  const foams: number[] = [];
+  let foamDrift = 0;
+  let foamScroll = 0;
   const dropData = new Float32Array(MAX_DROPS * 4);
   const clearData = new Float32Array(MAX_CLEAR * 4);
+  const foamData = new Float32Array(MAX_FOAM * 4);
 
   return {
     gl,
@@ -175,6 +181,18 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       clears.push(x / cssW, 1 - y / cssH, amount, radius / cssH);
     },
 
+    /** Churn the surface white at a point. */
+    foam(x: number, y: number, amount: number, radius: number) {
+      if (foams.length >= MAX_FOAM * 4) return;
+      foams.push(x / cssW, 1 - y / cssH, amount, radius / cssH);
+    },
+
+    /** The foam drifts with the page, like the dolphins that made it. */
+    scrollFoam(dy: number) {
+      foamDrift += dy / cssH;
+      foamScroll += dy;
+    },
+
     /** The seabed, painted once; `cssSize` is the floor it covers. */
     setBed(source: HTMLCanvasElement, cssSize: [number, number]) {
       upload(bedTex, source);
@@ -199,6 +217,10 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       pod = dolphins;
     },
 
+    setSpray(s: Spray | null) {
+      spray = s;
+    },
+
     step() {
       const n = Math.min(drops.length / 4, MAX_DROPS);
       const m = Math.min(clears.length / 4, MAX_CLEAR);
@@ -206,6 +228,9 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       clearData.set(clears.slice(0, m * 4));
       drops.length = 0;
       clears.length = 0;
+      const k = foams.length / 4;
+      foamData.set(foams);
+      foams.length = 0;
       const src = state[read];
       const dst = state[read ^ 1];
       gl.useProgram(stepP);
@@ -221,12 +246,16 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       gl.uniform4fv(su.uDrops, dropData);
       gl.uniform1i(su.uClearCount, m);
       gl.uniform4fv(su.uClear, clearData);
+      gl.uniform1i(su.uFoamCount, k);
+      gl.uniform4fv(su.uFoam, foamData);
+      gl.uniform1f(su.uFoamDrift, foamDrift);
+      foamDrift = 0;
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       read ^= 1;
     },
 
     render(f: Frame) {
-      const seen = podPass?.draw(pod, f, [cssW, cssH]);
+      const seen = podPass?.draw(pod, spray, f, [cssW, cssH]);
       const unit = Math.min(cssW, cssH);
       gl.useProgram(drawP);
       gl.bindVertexArray(vao);
@@ -251,6 +280,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       gl.uniform1i(du.uPodShadow, 6);
       gl.uniform1f(du.uHasPod, seen?.under ? 1 : 0);
       gl.uniform1f(du.uHasPodAir, seen?.air ? 1 : 0);
+      gl.uniform1f(du.uFoamScroll, foamScroll);
       gl.uniform1i(du.uState, 0);
       gl.uniform1i(du.uBed, 1);
       gl.uniform1i(du.uShadow, 2);
