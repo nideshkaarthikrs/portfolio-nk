@@ -6,7 +6,9 @@ import { useLenis } from "lenis/react";
 import { useReducedMotion } from "@/lib/use-media-query";
 import { createWater, type WaterEngine } from "@/lib/water/engine";
 import { easeDay, haloAt, lightAt, scrollToDay, toHex, toneAt, warmAt, waterAt } from "@/lib/water/day";
-import { water } from "@/lib/water/bus";
+import { life, water, type Tap } from "@/lib/water/bus";
+import { dive } from "@/lib/dive";
+import { inView, nearestOf, spotOf, touched } from "@/lib/sea/hit";
 import { startNow } from "@/lib/water/clock";
 import { cast, scrollBy, step as swim, type Animal, type Rect, type World } from "@/lib/sea/swim";
 import { createPod, GRAVITY, leaping, podSize, requestLeap, scrollPod, stepPod, type Pod, type PodWorld, type SeaEvent } from "@/lib/sea/dolphins";
@@ -242,6 +244,11 @@ export function WaterStage() {
     let maskDirty = true;
     let lastMaskScroll = -1;
     const readTextBoxes = () => {
+      // Dived in: the words have gone, and the sea is everyone's.
+      if (dive.on) {
+        world.avoid = podWorld.avoid = [];
+        return;
+      }
       const avoid: Rect[] = [];
       const range = document.createRange();
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -279,7 +286,7 @@ export function WaterStage() {
       sctx.fillStyle = "#fff";
       sctx.filter = "blur(3.5px)";
       const range = document.createRange();
-      for (const el of document.querySelectorAll<HTMLElement>("[data-float]")) {
+      for (const el of dive.on ? [] : document.querySelectorAll<HTMLElement>("[data-float]")) {
         const box = el.getBoundingClientRect();
         if (box.bottom < 0 || box.top > engine.height) continue;
         const alpha = Number(getComputedStyle(el).opacity);
@@ -329,7 +336,8 @@ export function WaterStage() {
       py = y;
     };
     const onDown = (e: PointerEvent) => {
-      engine.drop(e.clientX, e.clientY, 0.12, engine.height * 0.04);
+      // Dived in, people tap to look at someone: ripple less, so they can.
+      engine.drop(e.clientX, e.clientY, dive.on ? 0.045 : 0.12, engine.height * 0.04);
       engine.clear(e.clientX, e.clientY, 0.9, engine.height * 0.1);
       world.stir = { x: e.clientX, y: e.clientY, age: 0 };
     };
@@ -345,6 +353,62 @@ export function WaterStage() {
         clear: (x, y, a, r) => engine.clear(x, y, a, r ?? engine.height * 0.08),
       });
     }
+
+    // ---- meeting the animals --------------------------------------------------
+    const seen = () => inView(animals, pod, floor, scrollRef.current * PARALLAX, engine.width, engine.height, smooth(0.55, 1, dayRef.current));
+    // Whoever was under the finger as it came down: they may have darted since.
+    let press: { tap: Tap | null; x: number; y: number; id: number } | null = null;
+    const onPress = (e: PointerEvent) => {
+      press = null;
+      if (!e.isPrimary || e.button || (e.target as Element).closest?.("a, button, input, label, select, textarea, pre, [data-no-tap]")) return;
+      const who = touched(seen(), e.clientX, e.clientY);
+      const tap = who && { kind: who.kind, ...spotOf(who) };
+      // A mouse means it at once. A finger may be about to scroll: wait and see.
+      if (e.pointerType === "mouse") {
+        if (tap) life.tapped(tap);
+      } else press = { tap, x: e.clientX, y: e.clientY, id: e.pointerId };
+    };
+    const onRelease = (e: PointerEvent) => {
+      if (press?.tap && press.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 12) life.tapped(press.tap);
+      press = null;
+    };
+    const onCancel = () => {
+      press = null;
+    };
+    window.addEventListener("pointerdown", onPress, { passive: true });
+    window.addEventListener("pointerup", onRelease, { passive: true });
+    window.addEventListener("pointercancel", onCancel, { passive: true });
+
+    // A picture can only be copied straight after a frame is drawn.
+    let wanted: ((c: HTMLCanvasElement) => void)[] = [];
+    const develop = () => {
+      if (!wanted.length) return;
+      const copy = document.createElement("canvas");
+      [copy.width, copy.height] = [canvas.width, canvas.height];
+      copy.getContext("2d")!.drawImage(canvas, 0, 0);
+      wanted.forEach((give) => give(copy));
+      wanted = [];
+    };
+    const sea: NonNullable<typeof life.sea> = {
+      residents: () => [...new Set(["dolphin" as const, ...animals.map((f) => f.kind), ...(floor?.dwellers ?? []).map((d) => d.kind)])],
+      nearest: (kind) => {
+        const who = nearestOf(seen(), kind, engine.width, engine.height)?.who;
+        return who
+          ? () => {
+              const now = seen().find((s) => s.who === who);
+              return now ? spotOf(now) : null;
+            }
+          : null;
+      },
+      snap: () =>
+        new Promise((give) => {
+          wanted.push(give);
+          maskDirty = true;
+        }),
+      refresh: () => {
+        maskDirty = true;
+      },
+    };
 
     // ---- at rest: a drop now and then ----------------------------------------
     let nextRain = 0.3;
@@ -384,6 +448,7 @@ export function WaterStage() {
         maskDirty = false;
         showAnimals(day);
         engine.render({ time, day, warm: warmAt(day), scroll: y, water: waterAt(day), light: lightAt(day) });
+        develop();
         return;
       }
 
@@ -420,6 +485,7 @@ export function WaterStage() {
       applyDay(day);
       showAnimals(day);
       engine.render({ time, day, warm: warmAt(day), scroll: y, water: waterAt(day), light: lightAt(day) });
+      develop();
     };
 
     // Warm the water up before anyone sees it.
@@ -473,6 +539,8 @@ export function WaterStage() {
       // From here the page's colours follow the scroll directly.
       easingRef.current = false;
       setLive(false);
+      dive.set(false);
+      life.register(null);
     };
     canvas.addEventListener("webglcontextlost", onLost);
 
@@ -480,6 +548,7 @@ export function WaterStage() {
     easingRef.current = true;
     frame.update(tick, true);
     setLive(true);
+    life.register(sea);
 
     return () => {
       disposed = true;
@@ -493,7 +562,11 @@ export function WaterStage() {
       window.removeEventListener("pointerdown", onDown);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       canvas.removeEventListener("webglcontextlost", onLost);
+      window.removeEventListener("pointerdown", onPress);
+      window.removeEventListener("pointerup", onRelease);
+      window.removeEventListener("pointercancel", onCancel);
       water.register(null);
+      life.register(null);
       easingRef.current = false;
       engine.dispose();
       setLive(false);

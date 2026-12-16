@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLenis } from "lenis/react";
+import { dive, useSea } from "@/lib/dive";
 
 const links = [
   { id: "work", label: "Work" },
@@ -15,6 +16,7 @@ const links = [
 export function Nav() {
   const progressRef = useRef<HTMLSpanElement>(null);
   const headerRef = useRef<HTMLElement>(null);
+  const sea = useSea();
   const [active, setActive] = useState<string | null>(null);
 
   // The sea shows through everything, so the nav has no panel to sit on.
@@ -57,7 +59,7 @@ export function Nav() {
           <span aria-hidden className="h-2 w-2 rounded-full bg-accent" />
           Nidesh Kaarthik
         </Link>
-        <ul className="hidden items-center gap-6 text-sm text-muted sm:flex">
+        <ul className="ml-auto hidden items-center gap-6 text-sm text-muted md:flex">
           {links.map((link) => {
             const isActive = active === link.id;
             return (
@@ -79,6 +81,15 @@ export function Nav() {
             );
           })}
         </ul>
+        {/* Only once there's a sea to dive into; its room is kept meanwhile. */}
+        <button
+          type="button"
+          id="dive-in"
+          onClick={() => dive.set(true)}
+          className={`ghost-btn min-h-10 rounded-full px-4 text-sm font-medium text-ink md:ml-7 ${sea ? "" : "invisible"}`}
+        >
+          Dive in
+        </button>
         <span
           ref={progressRef}
           aria-hidden

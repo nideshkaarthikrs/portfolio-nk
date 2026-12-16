@@ -8,6 +8,7 @@ The source of truth for the redesign on branch `complete-redesign`.
 - **Pass 5:** a fuller, more colourful sea: life on the seabed, new swimmers, five dolphins, and
   every animal modelled in 3D.
 - **Pass 6 (in progress):** the sea tells Nidesh's story. First: it keeps the visitor's time.
+  Then: dive mode.
 - Sections from Work down still have their old layouts, with the new tokens and type applied.
 
 ## Brief
@@ -160,6 +161,23 @@ Phones get about half.
 - **Cost:** 1.5 ms a frame more than pass 4 at 1440×900, 0.1 ms at phone size (M4 Pro). Buffers are
   used three in turn: writing to one still being drawn stalls everything.
 - **In development:** `__sea.cast()`, `__sea.floor()` and `__sea.pod()` show who's there.
+
+## Dive mode (lib/dive, lib/sea/hit, lib/sea/guide, components/dive)
+**Dive in** in the nav hides the page so people can explore, and gives them animals to find.
+- **The page steps aside, it doesn't go.** `data-dive` on `<html>` fades it, and `inert` takes it out of
+  the tab order. Its height stays, so scrolling still runs from the surface into the night. Esc or
+  **Back to the page** returns to the same spot, with focus on the button.
+- **The sea is theirs:** animals stop avoiding text, and hidden text casts no shadow. Taps ripple
+  less, so they don't blur whoever was tapped.
+- **Who was tapped** (`hit.ts`): animals are matched where they're drawn, not where they swim. Every
+  target is at least a fingertip wide. A mouse counts on press; a finger on release, so a scroll
+  never counts. `life.onTap` in `bus.ts` tells the rest of the site.
+- **To find:** every kind living on that page (20, or 19 on phones), each with a name and one true
+  fact in `guide.ts`. Picking a name rings the nearest one. By keyboard that counts as meeting it.
+  Kept in `localStorage`.
+- **Picture** (`postcard.ts`): the canvas is copied straight after a frame is drawn, or it's blank.
+  Phones get the share sheet, others a PNG.
+- **Reduced motion:** all of it works on the still frame. **No WebGL2:** no button.
 
 ## A clear sea, and every piece of text stays readable
 The sea shows through everything: no panels, no frosted glass, and no haze behind text. Pass 3
