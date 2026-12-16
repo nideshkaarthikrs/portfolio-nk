@@ -106,8 +106,8 @@ function Underwater() {
 
   return (
     <section aria-label="Exploring the reef">
-      {follow && <Ring key={note.id} follow={follow} onLost={() => setFollow(null)} />}
-      <Caption key={note.id} note={note} raised={listed} />
+      {follow && <Ring key={`ring-${note.id}`} follow={follow} onLost={() => setFollow(null)} />}
+      <Caption key={`note-${note.id}`} note={note} raised={listed} />
       <p aria-live="polite" className="sr-only">
         {[note.title, note.text].filter(Boolean).join(". ")}
       </p>

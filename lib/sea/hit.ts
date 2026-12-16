@@ -67,8 +67,8 @@ export function touched(seen: Seen[], x: number, y: number): Seen | null {
 
 /** The middle of an animal, and a ring that goes round it. */
 export function spotOf(s: Seen): Spot {
-  const n = s.line.length, m = 2 * Math.floor((n / 2 - 1) / 2);
-  return { x: s.line[m], y: s.line[m + 1], r: Math.max(Math.hypot(s.line[n - 2] - s.line[0], s.line[n - 1] - s.line[1]) / 2 + 12, s.r + 8) };
+  const n = s.line.length, half = (n / 2 - 1) / 2, a = 2 * Math.floor(half), b = 2 * Math.ceil(half);
+  return { x: (s.line[a] + s.line[b]) / 2, y: (s.line[a + 1] + s.line[b + 1]) / 2, r: Math.max(Math.hypot(s.line[n - 2] - s.line[0], s.line[n - 1] - s.line[1]) / 2 + 12, s.r + 8) };
 }
 
 /** The one of a kind nearest the middle of the screen. */
