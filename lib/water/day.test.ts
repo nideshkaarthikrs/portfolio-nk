@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DUSK_AT, HALO, SIGNAL, haloAt, INK, MUTED, contrast, easeDay, hex, scrollToDay, scrollToDepth, toneAt, waterAt } from "./day";
+import { DUSK_AT, HALO, SIGNAL, haloAt, INK, MUTED, contrast, easeDay, hex, scrollToDay, scrollToDepth, startAt, toneAt, warmAt, WATCHES, waterAt } from "./day";
 
 const days = Array.from({ length: 21 }, (_, i) => i / 20);
 
@@ -82,5 +82,51 @@ describe("scroll mapping", () => {
     for (let i = 0; i < 30; i++) d = easeDay(d, 0.5, 1 / 60);
     expect(d).toBeGreaterThan(0.1);
     expect(d).toBeLessThan(0.5);
+  });
+});
+
+describe("the visitor's clock", () => {
+  const vh = 900;
+  const max = 6000;
+  const hours = Array.from({ length: 96 }, (_, i) => i / 4);
+
+  it("opens at noon in the middle of the day and by moonlight at night", () => {
+    for (const h of [10, 12, 14.9]) expect(startAt(h)).toBe(0);
+    for (const h of [21, 23, 0, 3, 4.9]) expect(startAt(h)).toBeGreaterThan(0.8);
+    for (const h of [6, 18]) expect(startAt(h)).toBeCloseTo(0.5, 1);
+  });
+  it("copes with hours outside the day", () => {
+    expect(startAt(24)).toBe(startAt(0));
+    expect(startAt(-1)).toBe(startAt(23));
+    expect(startAt(NaN)).toBe(0);
+  });
+  it("never rests where text is hardest to read", () => {
+    for (const h of hours) {
+      const d = startAt(h), tone = toneAt(d), w = waterAt(d);
+      expect(contrast(hex(INK[tone]), w), `ink at ${h}h`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hex(MUTED[tone]), w), `muted at ${h}h`).toBeGreaterThanOrEqual(4.5);
+      expect(haloAt(d), `halo at ${h}h`).toBe(0);
+    }
+  });
+  it("leaves noon's scroll exactly as it was", () => {
+    for (let y = 0; y <= max; y += 100) expect(scrollToDay(y, vh, max, 0)).toBe(scrollToDay(y, vh, max));
+  });
+  it("always goes deeper into the night from wherever it starts", () => {
+    for (const { start } of WATCHES) {
+      expect(scrollToDay(0, vh, max, start)).toBeCloseTo(start);
+      expect(scrollToDay(max, vh, max, start)).toBeCloseTo(1);
+      let prev = start;
+      for (let y = 0; y <= max; y += 10) {
+        const d = scrollToDay(y, vh, max, start);
+        expect(d).toBeGreaterThanOrEqual(prev - 1e-9);
+        prev = d;
+      }
+    }
+  });
+  it("turns golden around dusk only", () => {
+    expect(warmAt(0)).toBe(0);
+    expect(warmAt(1)).toBe(0);
+    expect(warmAt(startAt(18))).toBeGreaterThan(0.8);
+    expect(warmAt(startAt(23))).toBe(0);
   });
 });

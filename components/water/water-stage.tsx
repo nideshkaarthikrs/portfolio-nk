@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cancelFrame, frame } from "motion/react";
 import { useLenis } from "lenis/react";
 import { useReducedMotion } from "@/lib/use-media-query";
 import { createWater, type WaterEngine } from "@/lib/water/engine";
-import { easeDay, haloAt, lightAt, scrollToDay, toHex, toneAt, waterAt } from "@/lib/water/day";
+import { easeDay, haloAt, lightAt, scrollToDay, toHex, toneAt, warmAt, waterAt } from "@/lib/water/day";
 import { water } from "@/lib/water/bus";
+import { startNow } from "@/lib/water/clock";
 import { cast, scrollBy, step as swim, type Animal, type Rect, type World } from "@/lib/sea/swim";
 import { createPod, GRAVITY, leaping, podSize, requestLeap, scrollPod, stepPod, type Pod, type PodWorld, type SeaEvent } from "@/lib/sea/dolphins";
 import { createFloor, growFloor, stepFloor, type Floor, type FloorWorld } from "@/lib/sea/floor-life";
@@ -31,11 +32,14 @@ const SPLASH: Record<SeaEvent["type"], [number, number, number, number]> = {
   breath: [0.05, 0.08, 0.2, 0.08],
 };
 
+/** Where the visitor's clock starts the day. Read once a minute, not once a frame. */
+let start = 0;
+
 /** The day the page's scroll asks for. */
 function targetDay(y: number) {
   const root = document.documentElement;
   const vh = window.innerHeight;
-  return scrollToDay(y, vh, Math.max(root.scrollHeight - vh, 1));
+  return scrollToDay(y, vh, Math.max(root.scrollHeight - vh, 1), start);
 }
 
 /** Push the time of day into CSS: every colour on the page follows these. */
@@ -73,9 +77,17 @@ export function WaterStage() {
     scrollRef.current = scroll;
     if (!easingRef.current) applyDay((dayRef.current = targetDay(scroll)));
   });
-  useEffect(() => {
+  // Before paint: in development React clears what the layout's script set.
+  useLayoutEffect(() => {
+    start = startNow();
     scrollRef.current = window.scrollY;
     applyDay((dayRef.current = targetDay(window.scrollY)));
+    // Stay a while and the light moves on; the water eases into it.
+    const timer = window.setInterval(() => {
+      start = startNow();
+      if (!easingRef.current) applyDay((dayRef.current = targetDay(scrollRef.current)));
+    }, 60_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -371,7 +383,7 @@ export function WaterStage() {
         drawShadows();
         maskDirty = false;
         showAnimals(day);
-        engine.render({ time, day, scroll: y, water: waterAt(day), light: lightAt(day) });
+        engine.render({ time, day, warm: warmAt(day), scroll: y, water: waterAt(day), light: lightAt(day) });
         return;
       }
 
@@ -407,7 +419,7 @@ export function WaterStage() {
       const day = (dayRef.current = easeDay(dayRef.current, targetDay(y), dt));
       applyDay(day);
       showAnimals(day);
-      engine.render({ time, day, scroll: y, water: waterAt(day), light: lightAt(day) });
+      engine.render({ time, day, warm: warmAt(day), scroll: y, water: waterAt(day), light: lightAt(day) });
     };
 
     // Warm the water up before anyone sees it.

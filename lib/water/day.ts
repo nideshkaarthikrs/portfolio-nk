@@ -110,6 +110,32 @@ export function haloAt(day: number) {
   return clamp01(1 - Math.abs(day - 0.32) / 0.11);
 }
 
+/** How golden the light is: the sun low over the water, either side of dusk. */
+export const warmAt = (day: number) => smooth(1 - Math.abs(day - 0.48) / 0.2);
+
+/**
+ * The visitor's own hour sets where the page's day begins. Each watch runs
+ * from `from` (hours, their clock) until the next. None starts in the
+ * mid-tones, where neither ink reads well.
+ */
+export const WATCHES: { from: number; start: number }[] = [
+  { from: 0, start: 0.86 }, // moonlit
+  { from: 5, start: 0.46 }, // sunrise
+  { from: 7, start: 0.1 }, // morning
+  { from: 10, start: 0 }, // noon
+  { from: 15, start: 0.12 }, // afternoon
+  { from: 17, start: 0.46 }, // sunset
+  { from: 19.5, start: 0.7 }, // evening
+  { from: 21, start: 0.86 }, // moonlit
+];
+
+export function startAt(hour: number) {
+  const h = ((hour % 24) + 24) % 24;
+  let start = 0;
+  for (const w of WATCHES) if (h >= w.from) start = w.start;
+  return start;
+}
+
 /** Where the afternoon ends, in screens scrolled: noon to dusk takes this long. */
 export const DUSK_AT = 2.2;
 
@@ -117,9 +143,14 @@ export const DUSK_AT = 2.2;
  * Scroll to day. `y` is scroll in px, `vh` the viewport height, `max` the
  * scrollable length. Noon holds at the top, the afternoon passes slowly over
  * the hero and the start of the work, then the rest of the page runs from
- * dusk into night.
+ * dusk into night. `start` is where the visitor's own clock has the day begin
+ * (see `startAt`): whatever the hour, scrolling heads into the night.
  */
-export function scrollToDay(y: number, vh: number, max: number) {
+export function scrollToDay(y: number, vh: number, max: number, start = 0) {
+  return start + (1 - start) * fromNoon(y, vh, max);
+}
+
+function fromNoon(y: number, vh: number, max: number) {
   const t = vh > 0 ? y / vh : 0;
   if (t <= DUSK_AT) {
     // An eased ramp whose slope is gentle at both ends: no sudden turn.

@@ -101,6 +101,7 @@ uniform vec2 uRes;         // drawing buffer, device px
 uniform vec2 uBedSize;     // seabed, css px
 uniform float uTime;
 uniform float uDay;        // 0 noon .. 1 night
+uniform float uWarm;       // 1 when the sun is low and golden
 uniform float uScroll;     // css px
 uniform float uParallax;   // the seabed moves this fraction of the scroll
 uniform float uTile;       // scale of the light net, css px
@@ -213,7 +214,7 @@ void main(){
   // Strong colours come through: tinted like the sand, a red crab would be
   // brown and every coral the same green.
   float keep = mix(0.6, 0.35, night), grey = dot(tint, vec3(0.2126, 0.7152, 0.0722));
-  float sv = vividness(sand);
+  float sv = vividness(sand), vivid = sv;
   vec3 sandSeen = mix(sand * mix(tint, vec3(grey), keep * sv), uWater, absorb * (1.0 - 0.4 * sv));
   // Who lives on the sand, and who swims over it, through the same bent water.
   // (Bent a little less than the sand: they're nearer.)
@@ -226,6 +227,7 @@ void main(){
     // Brighter than it is solid: it makes its own light.
     lifeSeen += max(life.rgb - life.a, 0.0) * 0.8;
     sandSeen = sandSeen * (1.0 - life.a) + lifeSeen;
+    vivid = mix(vivid, lv, life.a);
   }
   vec3 col = sandSeen * (1.0 - ink.a) + mix(ink.rgb * tint, uWater * ink.a, absorb * 0.55);
 
@@ -266,6 +268,19 @@ void main(){
   vec3 H = normalize(vec3(-0.3, 0.45, 0.85) + vec3(0.0, 0.0, 1.0));
   float glint = pow(max(dot(N, H), 0.0), 160.0);
   col += glint * mix(vec3(1.0, 0.98, 0.9), uLight, uDay) * mix(0.9, 0.35, uDay);
+
+  // A low sun. Gold over teal only makes mud, so the water goes dusky violet
+  // first; the net of light and the sky lying on the surface are peach.
+  if (uWarm > 0.0) {
+    float deep = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(col, vec3(0.62, 0.8, 1.5) * deep, uWarm * 0.38 * (1.0 - vivid * 0.8));
+    float toSun = 1.0 - smoothstep(0.0, 1.25, length((px / uPx - vec2(0.62, -0.12)) * vec2(0.75, 1.0)));
+    float swell = noise(px * vec2(0.004, 0.015) + vec2(uTime * 0.05, -uTime * 0.12)) * 0.6 + noise(px * vec2(0.011, 0.045) - uTime * 0.1) * 0.4;
+    float facing = smoothstep(0.004, 0.11, dot(vec2(-hx, -hy) * 8.0, normalize(vec2(-0.55, 0.83))));
+    vec3 sky = mix(vec3(0.74, 0.3, 0.46), vec3(1.0, 0.52, 0.34), toSun);
+    col = mix(col, sky, uWarm * (0.05 + 0.4 * toSun * smoothstep(0.2, 0.8, swell)) * (1.0 - vivid * 0.5));
+    col += vec3(1.0, 0.55, 0.36) * uWarm * calm * (facing * 0.26 + net * net * 0.035);
+  }
 
   // Foam: solid where it's fresh, breaking into lace as it goes, over a
   // cloud of bubbles just under the surface.

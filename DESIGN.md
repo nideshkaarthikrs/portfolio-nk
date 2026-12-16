@@ -7,6 +7,7 @@ The source of truth for the redesign on branch `complete-redesign`.
 - **Pass 4:** a pod of dolphins that swims, breathes and leaps.
 - **Pass 5:** a fuller, more colourful sea: life on the seabed, new swimmers, five dolphins, and
   every animal modelled in 3D.
+- **Pass 6 (in progress):** the sea tells Nidesh's story. First: it keeps the visitor's time.
 - Sections from Work down still have their old layouts, with the new tokens and type applied.
 
 ## Brief
@@ -36,6 +37,16 @@ Screenshot:  The noon hero, "Founder who builds." floating with its letters' sha
   - On top of that, the shown day eases toward the scrolled one (time constant 0.9 s), so a fast
     flick still turns the light gradually.
   - The water stage writes `--day`, `--water`, `--halo` and `data-tone` on `<html>`.
+- **The visitor's clock** (`WATCHES` in `day.ts`, `clock.ts`): their hour sets where the day starts,
+  and scrolling always goes deeper into the night from there.
+  - Sunrise from 5, morning from 7, noon from 10, afternoon from 15, sunset from 17, evening from
+    19:30, moonlight from 21. No start falls in the mid-tones (tested).
+  - A small script in the page's head sets the colours before first paint, from the same table, so
+    a night visitor never sees a flash of noon. The clock is read again each minute.
+  - `?hour=23` on the address previews any hour.
+- **Sunset** (`warmAt`, `uWarm`): around day 0.48 the water turns dusky violet under a peach sky.
+  Gold straight over teal goes swampy green, so the violet comes first. Vivid animals keep their
+  colours. Day visitors pass through it as they scroll.
 - **Mid-tones:** for a short stretch (day ≈ 0.26–0.37) the water is too mid-tone for either ink
   to reach AA. `--halo` rises there: secondary text lifts to full ink and text gets a faint
   opposite-tone halo. Both fade out on either side.

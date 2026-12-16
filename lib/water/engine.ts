@@ -15,6 +15,8 @@ import { MAX_CLEAR, MAX_DROPS, MAX_FOAM, RENDER, STEP, VERT } from "./shaders";
 export type Frame = {
   time: number;
   day: number;
+  /** How golden the light is, 0..1. */
+  warm: number;
   scroll: number;
   water: [number, number, number];
   light: [number, number, number];
@@ -70,7 +72,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) as Record<string, WebGLUniformLocation | null>;
   const su = locs(stepP, ["uState", "uTexel", "uAspect", "uDropCount", "uDrops", "uClearCount", "uClear", "uFoamCount", "uFoam", "uFoamDrift"]);
   const du = locs(drawP, [
-    "uState", "uBed", "uInk", "uShadow", "uTexel", "uPx", "uRes", "uBedSize", "uTime", "uDay",
+    "uState", "uBed", "uInk", "uShadow", "uTexel", "uPx", "uRes", "uBedSize", "uTime", "uDay", "uWarm",
     "uScroll", "uParallax", "uTile", "uHasBed", "uHasInk", "uHasShadow", "uWater", "uLight",
     "uPodUnder", "uPodAir", "uPodShadow", "uPodBox", "uPodAirBox", "uPodShadeBox", "uFoamScroll", "uFoamLag",
     "uFloorLife", "uFloorBox",
@@ -325,6 +327,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       gl.uniform2f(du.uBedSize, bedSize[0], bedSize[1]);
       gl.uniform1f(du.uTime, f.time);
       gl.uniform1f(du.uDay, f.day);
+      gl.uniform1f(du.uWarm, f.warm);
       gl.uniform1f(du.uScroll, f.scroll);
       gl.uniform1f(du.uParallax, 0.4);
       gl.uniform1f(du.uTile, Math.max(unit / 34, 14));
