@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLenis } from "lenis/react";
+import { SoundButton } from "@/components/sound-button";
 import { dive, useSea } from "@/lib/dive";
+import { useSoundUsed } from "@/lib/sound/sound";
 
 const links = [
   { id: "work", label: "Work" },
@@ -17,6 +19,7 @@ export function Nav() {
   const progressRef = useRef<HTMLSpanElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const sea = useSea();
+  const soundUsed = useSoundUsed();
   const [active, setActive] = useState<string | null>(null);
 
   // The sea shows through everything, so the nav has no panel to sit on.
@@ -81,15 +84,19 @@ export function Nav() {
             );
           })}
         </ul>
-        {/* Only once there's a sea to dive into; its room is kept meanwhile. */}
-        <button
-          type="button"
-          id="dive-in"
-          onClick={() => dive.set(true)}
-          className={`ghost-btn min-h-10 rounded-full px-4 text-sm font-medium text-ink md:ml-7 ${sea ? "" : "invisible"}`}
-        >
-          Dive in
-        </button>
+        <div className="flex items-center gap-2 md:ml-7">
+          {/* Whoever has turned the sound on can always reach the switch. */}
+          {soundUsed && <SoundButton words="never" />}
+          {/* Only once there's a sea to dive into; its room is kept meanwhile. */}
+          <button
+            type="button"
+            id="dive-in"
+            onClick={() => dive.set(true)}
+            className={`ghost-btn min-h-10 rounded-full px-4 text-sm font-medium text-ink ${sea ? "" : "invisible"}`}
+          >
+            Dive in
+          </button>
+        </div>
         <span
           ref={progressRef}
           aria-hidden

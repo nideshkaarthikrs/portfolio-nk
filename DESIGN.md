@@ -8,7 +8,7 @@ The source of truth for the redesign on branch `complete-redesign`.
 - **Pass 5:** a fuller, more colourful sea: life on the seabed, new swimmers, five dolphins, and
   every animal modelled in 3D.
 - **Pass 6 (in progress):** the sea tells Nidesh's story. First: it keeps the visitor's time.
-  Then: dive mode.
+  Then: dive mode. Then: the reef plays the drums.
 - Sections from Work down still have their old layouts, with the new tokens and type applied.
 
 ## Brief
@@ -178,6 +178,21 @@ Phones get about half.
 - **Picture** (`postcard.ts`): the canvas is copied straight after a frame is drawn, or it's blank.
   Phones get the share sheet, others a PNG.
 - **Reduced motion:** all of it works on the still frame. **No WebGL2:** no button.
+
+## Play the reef (lib/sound, components/sound-button, components/drums)
+Once sound is on, every animal is a drum, as a nod to Nidesh's drumming.
+- **Off on every visit.** No audio engine exists until someone presses **Turn on sound**, on the Drums
+  card or in the dive bar. A short fill plays then, so they know it worked. From there the nav keeps a
+  switch for the rest of the visit.
+- **The kit** (`kit.ts`) is numbers, not files: layers of tone, hiss and clashing metal, played with Web
+  Audio. Big animals kick, snappy ones snare, swimmers are toms (bigger is lower), small fish are hats,
+  jellyfish and lionfish are cymbals, the seabed is rims and shakers. No two animals sound the same.
+- **Hits** come from `life.onTap`, so links and scrolls stay silent. Each is panned to where the animal
+  is, varies slightly, and sends a ripple from its body.
+- **By keyboard:** picking a name in the animal list plays it too.
+- **Loudness:** check any new drum by rendering it offline. Peaks stay under 0.8, and a limiter holds
+  fast tapping down. The kick has a higher layer because phone speakers can't reach its low note.
+- **No WebGL2:** no sound controls, since there's nothing to tap.
 
 ## A clear sea, and every piece of text stays readable
 The sea shows through everything: no panels, no frosted glass, and no haze behind text. Pass 3

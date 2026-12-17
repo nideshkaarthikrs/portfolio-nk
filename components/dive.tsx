@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { cancelFrame, frame } from "motion/react";
+import { SoundButton } from "@/components/sound-button";
 import { dive, useDiving, useFound, useSea } from "@/lib/dive";
 import { handOver, postcard } from "@/lib/postcard";
 import { socialLinks } from "@/lib/projects";
 import { GUIDE } from "@/lib/sea/guide";
 import type { Creature, Spot } from "@/lib/sea/hit";
+import { sound } from "@/lib/sound/sound";
 import { life, water } from "@/lib/water/bus";
 
 const ASIDE = "main, footer, .nav-float, a[href='#main']";
@@ -76,6 +78,7 @@ function Underwater() {
   const point = (kind: Creature, byKey: boolean) => {
     const keep = sea?.nearest(kind);
     const at = keep?.();
+    sound.play(kind, at ?? undefined);
     if (!keep || !at) {
       setFollow(null);
       say({ title: GUIDE[kind].name, text: "None in view. Scroll a little, then try again." });
@@ -157,13 +160,14 @@ function Underwater() {
           <button type="button" aria-expanded={listed} aria-controls="reef-list" onClick={() => setListed(!listed)} className={button}>
             <span className="tabular-nums">
               {met} of {kinds.length}
-            </span>{" "}
-            found
+            </span>
+            <span className="max-[359px]:sr-only"> found</span>
           </button>
           <button type="button" onClick={takePicture} aria-disabled={busy} className={button}>
             <span className="max-sm:sr-only">Take a </span>
             <span className="max-sm:capitalize">picture</span>
           </button>
+          <SoundButton words="sm" />
           <button ref={backRef} type="button" onClick={() => dive.set(false)} className={`${button} ml-auto`}>
             Back<span className="max-sm:sr-only"> to the page</span>
           </button>
