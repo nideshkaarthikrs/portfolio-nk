@@ -5,7 +5,7 @@ import type { Box, Guest } from "./dolphin-pass";
 import type { Frame } from "./engine";
 
 /**
- * Flavoland's boat, drawn into the dolphins' layers: its hull under the water,
+ * Flavoland's ship, drawn into the dolphins' layers: its hull under the water,
  * the rest of it out in the air, and its shadow on the sand.
  */
 
@@ -118,7 +118,7 @@ export function createBoatPass(gl: WebGL2RenderingContext, link: (vs: string, fs
     /** The boat as a guest in the dolphins' layers, for this frame. */
     guest(b: BoatPose, f: Frame, css: [number, number]): Guest {
       // Room for the whole hull however it's turned, its cargo, and the swell.
-      const r = b.len * 0.56, up = b.len * 0.18 * TILT, down = b.len * 0.1 * TILT + 2;
+      const r = b.len * 0.56, up = b.len * 0.3 * TILT, down = b.len * 0.12 * TILT + 2;
       const tilted: Box = [b.x - r, b.y - r - up, b.x + r, b.y + r + down];
       const shade: Box = [b.x - r + 24, b.y - r + 38, b.x + r + 36, b.y + r + 56];
       return {

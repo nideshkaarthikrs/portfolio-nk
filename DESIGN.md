@@ -204,12 +204,14 @@ in play.
   lane of the ring, and far-off ones hurry. They're together within five seconds (tested) and go
   their own ways once it scrolls off. The drawing's labels don't push fish away, since they carry
   their own halo.
-- **Flavoland:** a small wooden boat, sacks and crates aboard, drifts across the open-water strip
-  below the panel. It takes about half a minute and comes round again. `boat.ts` holds its path
-  (tested to stay in its lane) and its body, built once. `boat-pass.ts` draws it into the
-  dolphins' layers as a guest: hull under the water, the rest in the air, and its shadow on the
-  sand. It leaves a wake of foam, and dolphins don't leap across its lane.
-- **Reduced motion:** the schools stay where they are, and the boat is moored in its lane.
+- **Flavoland:** a container ship steams across the open-water strip below the panel. It has a dark
+  hull with red below the waterline and four-across stacks of coloured containers, with the white
+  bridge and funnel at the stern. It crosses in 10 to 14 seconds and comes round again after a few.
+  `boat.ts` holds its path (tested to stay in its lane) and its body, built once. `boat-pass.ts`
+  draws it into the dolphins' layers as a guest: hull under the water, the rest in the air, and its
+  shadow on the sand. Foam churns at its stern and peels off its bow, and dolphins don't leap across
+  its lane.
+- **Reduced motion:** the schools stay where they are, and the ship lies at anchor in its lane.
 
 ## A clear sea, and every piece of text stays readable
 The sea shows through everything: no panels, no frosted glass, and no haze behind text. Pass 3

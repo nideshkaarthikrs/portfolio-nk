@@ -285,9 +285,11 @@ export function WaterStage() {
     const wake = () => {
       if (!boat || ++wakeTick % 2) return;
       const { x, y, len, turn } = boat, c = Math.cos(turn), s = Math.sin(turn);
-      engine.drop(x - c * len * 0.5, y - s * len * 0.5, 0.014, len * 0.07);
-      engine.foam(x - c * len * 0.52, y - s * len * 0.52, 0.22, len * 0.06);
-      for (const side of [1, -1]) engine.foam(x + c * len * 0.38 - s * side * len * 0.16, y + s * len * 0.38 + c * side * len * 0.16, 0.07, len * 0.035);
+      // Churned white behind the propeller, and a bow wave peeling off both sides.
+      engine.drop(x - c * len * 0.5, y - s * len * 0.5, 0.018, len * 0.05);
+      engine.foam(x - c * len * 0.53, y - s * len * 0.53, 0.3, len * 0.045);
+      engine.foam(x + c * len * 0.5, y + s * len * 0.5, 0.12, len * 0.025);
+      for (const side of [1, -1]) engine.foam(x + c * len * 0.4 - s * side * len * 0.12, y + s * len * 0.4 + c * side * len * 0.12, 0.1, len * 0.025);
     };
 
     // ---- text: where it is, so the animals swim around it rather than under
