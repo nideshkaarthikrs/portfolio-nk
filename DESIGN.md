@@ -8,7 +8,8 @@ The source of truth for the redesign on branch `complete-redesign`.
 - **Pass 5:** a fuller, more colourful sea: life on the seabed, new swimmers, five dolphins, and
   every animal modelled in 3D.
 - **Pass 6 (in progress):** the sea tells Nidesh's story. First: it keeps the visitor's time.
-  Then: dive mode. Then: the reef plays the drums.
+  Then: dive mode. Then: the reef plays the drums. Then: the
+  projects live in the reef.
 - Sections from Work down still have their old layouts, with the new tokens and type applied.
 
 ## Brief
@@ -193,6 +194,22 @@ Once sound is on, every animal is a drum, as a nod to Nidesh's drumming.
 - **Loudness:** check any new drum by rendering it offline. Peaks stay under 0.8, and a limiter holds
   fast tapping down. The kick has a higher layer because phone speakers can't reach its low note.
 - **No WebGL2:** no sound controls, since there's nothing to tap.
+
+## Projects that live in the reef (lib/sea/scenes, lib/sea/boat, lib/water/boat-pass)
+The sea acts out the projects. The page marks each with `data-scene`, and `scenes.ts` says which are
+in play.
+- **CSN:** once the drawing is well in view, blue tangs, yellow tangs, anthias and parrotfish come
+  in from the four creators (`lib/csn.ts`, shared with the drawing). They become one school
+  circling PROJECT clockwise. `gather` on `World` in `swim.ts` does it: each fish keeps to its own
+  lane of the ring, and far-off ones hurry. They're together within five seconds (tested) and go
+  their own ways once it scrolls off. The drawing's labels don't push fish away, since they carry
+  their own halo.
+- **Flavoland:** a small wooden boat, sacks and crates aboard, drifts across the open-water strip
+  below the panel. It takes about half a minute and comes round again. `boat.ts` holds its path
+  (tested to stay in its lane) and its body, built once. `boat-pass.ts` draws it into the
+  dolphins' layers as a guest: hull under the water, the rest in the air, and its shadow on the
+  sand. It leaves a wake of foam, and dolphins don't leap across its lane.
+- **Reduced motion:** the schools stay where they are, and the boat is moored in its lane.
 
 ## A clear sea, and every piece of text stays readable
 The sea shows through everything: no panels, no frosted glass, and no haze behind text. Pass 3

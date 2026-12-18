@@ -3,6 +3,8 @@ import type { Spray } from "@/lib/sea/spray";
 import type { Solid } from "@/lib/sea/solid";
 import type { Shoal } from "@/lib/sea/swimmers";
 import { createDolphinPass, NOWHERE } from "./dolphin-pass";
+import { createBoatPass } from "./boat-pass";
+import type { BoatPose } from "@/lib/sea/boat";
 import { createFloorPass } from "./floor-pass";
 import { createSwimmerPass } from "./swimmer-pass";
 import { MAX_CLEAR, MAX_DROPS, MAX_FOAM, RENDER, STEP, VERT } from "./shaders";
@@ -133,6 +135,9 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
   const podPass = createDolphinPass(gl, link, { samples: opts.samples });
   let pod: Dolphin[] = [];
   let spray: Spray | null = null;
+  // Flavoland's boat sails in the dolphins' layers.
+  const boatPass = podPass && createBoatPass(gl, link);
+  let boat: BoatPose | null = null;
   // Who lives on the sand, drawn on the same canvas before them.
   const floorPass = podPass && createFloorPass(gl, link, podPass.layer);
   const swimmerPass = floorPass && createSwimmerPass(gl, link);
@@ -243,6 +248,11 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       shoal = s;
     },
 
+    /** Flavoland's boat this frame, or none. */
+    setBoat(b: BoatPose | null) {
+      boat = b;
+    },
+
     setSpray(s: Spray | null) {
       spray = s;
     },
@@ -283,7 +293,8 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
     render(f: Frame) {
       swimmerPass?.model(opts.still);
       const sand = (residents && floorPass?.draw(residents, floorTop, f, [cssW, cssH], swimmerPass, shoal)) ?? NOWHERE;
-      const seen = podPass?.draw(pod, spray, f, [cssW, cssH]);
+      const css: [number, number] = [cssW, cssH];
+      const seen = podPass?.draw(pod, spray, f, css, boat && boatPass ? boatPass.guest(boat, f, css) : null);
       const unit = Math.min(cssW, cssH);
       gl.useProgram(drawP);
       gl.bindVertexArray(vao);
@@ -343,6 +354,7 @@ export function createWater(canvas: HTMLCanvasElement, opts: { grid: number; max
       freeState();
       swimmerPass?.dispose();
       floorPass?.dispose();
+      boatPass?.dispose();
       podPass?.dispose();
       for (const t of [bedTex, inkTex, shadowTex]) gl.deleteTexture(t);
       gl.deleteVertexArray(vao);

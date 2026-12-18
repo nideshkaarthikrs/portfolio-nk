@@ -1,17 +1,13 @@
+import { CSN_CENTER, CSN_CREATORS, CSN_RING } from "@/lib/csn";
+
 /**
  * A drawn stand-in for CSN, which can't show real product screens yet: creators
  * around a shared project, with revenue flowing back out along the split.
  */
 
-const CENTER = { x: 320, y: 180 };
-const RING_RADIUS = 52;
-
-const CREATORS = [
-  { label: "Composer", x: 120, y: 92, share: 0.3 },
-  { label: "Lyricist", x: 525, y: 82, share: 0.25 },
-  { label: "Singer", x: 112, y: 280, share: 0.2 },
-  { label: "Director", x: 530, y: 284, share: 0.25 },
-];
+const CENTER = CSN_CENTER;
+const RING_RADIUS = CSN_RING;
+const CREATORS = CSN_CREATORS;
 
 const RING_OPACITY = [1, 0.7, 0.45, 0.25];
 const CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -34,7 +30,7 @@ const STARS = Array.from({ length: 36 }, (_, i) => ({
 
 export function CsnVisual({ className = "" }: { className?: string }) {
   return (
-    <div className={`overflow-hidden rounded-lg border border-bone/25 ${className}`}>
+    <div data-scene="csn" className={`overflow-hidden rounded-lg border border-bone/25 ${className}`}>
       <svg
         viewBox="0 0 640 360"
         role="img"

@@ -10,7 +10,10 @@ import { life, water, type Tap } from "@/lib/water/bus";
 import { dive } from "@/lib/dive";
 import { inView, nearestOf, spotOf, touched } from "@/lib/sea/hit";
 import { startNow } from "@/lib/water/clock";
-import { cast, scrollBy, step as swim, type Animal, type Rect, type World } from "@/lib/sea/swim";
+import { cast, scrollBy, step as swim, type Animal, type Gather, type Rect, type World } from "@/lib/sea/swim";
+import { boatAt, type BoatPose } from "@/lib/sea/boat";
+import { scenesIn, type SceneBox, type Scenes } from "@/lib/sea/scenes";
+import { CSN_CENTER, CSN_CREATORS, CSN_RING, CSN_SIZE } from "@/lib/csn";
 import { createPod, GRAVITY, leaping, podSize, requestLeap, scrollPod, stepPod, type Pod, type PodWorld, type SeaEvent } from "@/lib/sea/dolphins";
 import { createFloor, growFloor, stepFloor, type Floor, type FloorWorld } from "@/lib/sea/floor-life";
 import { sculptFloor } from "@/lib/sea/floor-solid";
@@ -33,6 +36,9 @@ const SPLASH: Record<SeaEvent["type"], [number, number, number, number]> = {
   entry: [0.09, 0.17, 1.2, 0.24],
   breath: [0.05, 0.08, 0.2, 0.08],
 };
+
+/** Which school comes in from which of CSN's creators: blue tangs, yellow tangs, anthias, parrotfish. */
+const CSN_SCHOOLS = [1, 2, 4, 5];
 
 /** Where the visitor's clock starts the day. Read once a minute, not once a frame. */
 let start = 0;
@@ -237,6 +243,53 @@ export function WaterStage() {
       engine.setInk(inkCanvas);
     };
 
+    // ---- the projects the sea acts out ---------------------------------------
+    let scenes: Scenes = {};
+    /** The scroll when they were last read: they move with the page since. */
+    let scenesAt = 0;
+    let sailed = 0;
+    let boat: BoatPose | null = null;
+    const readScenes = () => {
+      const boxes: SceneBox[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>("[data-scene]")) {
+        const b = el.getBoundingClientRect();
+        boxes.push({ name: el.dataset.scene ?? "", x: b.left, y: b.top, w: b.width, h: b.height });
+      }
+      scenes = scenesIn(boxes, engine.width, engine.height);
+      scenesAt = scrollRef.current;
+      // The four schools come in from the drawing's four creators.
+      const csn = scenes.csn;
+      if (!csn || still) world.gather = null;
+      else {
+        const k = csn.w / CSN_SIZE.w, at = (x: number, y: number): [number, number] => [csn.x + x * k, csn.y + y * k];
+        const [x, y] = at(CSN_CENTER.x, CSN_CENTER.y);
+        const from = Object.fromEntries(CSN_SCHOOLS.map((g, i) => [g, at(CSN_CREATORS[i].x, CSN_CREATORS[i].y)]));
+        world.gather = { x, y, r: CSN_RING * 1.5 * k, from, age: world.gather?.age ?? 0 };
+        gatherAt = { x, y };
+      }
+    };
+    let gatherAt = { x: 0, y: 0 };
+    /** Moved along with the page since the scenes were read. */
+    const followScroll = (g: Gather | null | undefined) => {
+      if (g) g.y = gatherAt.y - (scrollRef.current - scenesAt);
+    };
+    const placeBoat = (dt: number) => {
+      const lane = scenes.flavoland;
+      if (!lane) return (boat = null);
+      if (still) return (boat = boatAt(lane, engine.width, 0, true));
+      sailed += dt;
+      return (boat = boatAt({ ...lane, y: lane.y - (scrollRef.current - scenesAt) }, engine.width, sailed));
+    };
+    // The boat leaves a wake: a push at the stern and foam off the bow and stern.
+    let wakeTick = 0;
+    const wake = () => {
+      if (!boat || ++wakeTick % 2) return;
+      const { x, y, len, turn } = boat, c = Math.cos(turn), s = Math.sin(turn);
+      engine.drop(x - c * len * 0.5, y - s * len * 0.5, 0.014, len * 0.07);
+      engine.foam(x - c * len * 0.52, y - s * len * 0.52, 0.22, len * 0.06);
+      for (const side of [1, -1]) engine.foam(x + c * len * 0.38 - s * side * len * 0.16, y + s * len * 0.38 + c * side * len * 0.16, 0.07, len * 0.035);
+    };
+
     // ---- text: where it is, so the animals swim around it rather than under
     // it. (The sea itself stays clear; text carries its own halo, in CSS.)
     const shadow = document.createElement("canvas");
@@ -244,6 +297,7 @@ export function WaterStage() {
     let maskDirty = true;
     let lastMaskScroll = -1;
     const readTextBoxes = () => {
+      readScenes();
       // Dived in: the words have gone, and the sea is everyone's.
       if (dive.on) {
         world.avoid = podWorld.avoid = [];
@@ -255,7 +309,8 @@ export function WaterStage() {
       for (let n = walk.nextNode(); n; n = walk.nextNode()) {
         const parent = n.parentElement;
         if (!parent || !n.textContent?.trim()) continue;
-        if (parent.closest("script, style, noscript, .sr-only")) continue;
+        // The CSN drawing's labels have their own halo, and the schools circle among them.
+        if (parent.closest("script, style, noscript, .sr-only, [data-scene='csn']")) continue;
         range.selectNodeContents(n);
         const b = range.getBoundingClientRect();
         if (b.width < 1 || b.bottom < -40 || b.top > engine.height + 40) continue;
@@ -268,6 +323,9 @@ export function WaterStage() {
         const b = el.getBoundingClientRect();
         if (b.width > 1 && b.bottom > -40 && b.top < engine.height + 40) solid.push({ x: b.left, y: b.top, w: b.width, h: b.height });
       }
+      // Nor does a dolphin leap where the boat sails.
+      const lane = scenes.flavoland;
+      if (lane) solid.push({ x: -200, y: lane.y, w: engine.width + 400, h: lane.h });
       podWorld.avoid = solid.length ? avoid.concat(solid) : avoid;
     };
 
@@ -447,6 +505,7 @@ export function WaterStage() {
         drawShadows();
         maskDirty = false;
         showAnimals(day);
+        engine.setBoat(placeBoat(0));
         engine.render({ time, day, warm: warmAt(day), scroll: y, water: waterAt(day), light: lightAt(day) });
         develop();
         return;
@@ -468,7 +527,12 @@ export function WaterStage() {
         time += STEP;
         world.t = time;
         if (world.stir) world.stir.age += STEP;
+        if (world.gather) {
+          world.gather.age += STEP;
+          followScroll(world.gather);
+        }
         swim(animals, world, STEP);
+        wake();
         swimPod();
         liveOnFloor();
         acc -= STEP;
@@ -484,6 +548,7 @@ export function WaterStage() {
       const day = (dayRef.current = easeDay(dayRef.current, targetDay(y), dt));
       applyDay(day);
       showAnimals(day);
+      engine.setBoat(placeBoat(dt));
       engine.render({ time, day, warm: warmAt(day), scroll: y, water: waterAt(day), light: lightAt(day) });
       develop();
     };

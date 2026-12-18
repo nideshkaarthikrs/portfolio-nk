@@ -18,6 +18,10 @@ export type Seen = { under: Box | null; air: Box | null; shade: Box | null };
 /** The shared multisampled canvas others can draw a layer of their own on. */
 export type Layer = { texture(): WebGLTexture; begin(b: Box, css: [number, number]): void; end(tex: WebGLTexture): void };
 export const NOWHERE: Box = [0, 0, 0, 0];
+/** Something else at the surface, drawn into the same layers: its boxes, and how to draw it. */
+export type Guest = { tilted: Box; shade: Box; draw(layer: 0 | 1 | 2): void };
+const join = (a: Box | null, b: Box | null | undefined): Box | null =>
+  !b ? a : !a ? [...b] : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
 
 /** The box around some dolphins, their fins and flukes included. */
 function around(pod: Dolphin[], at: (x: number, y: number, z: number) => [number, number]): Box {
@@ -209,14 +213,23 @@ export function createDolphinPass(
     },
 
     /** Draws whoever is in view. Layers nobody is in are skipped. */
-    draw(all: Dolphin[], drops: Spray | null, f: Frame, css: [number, number]): Seen {
+    draw(all: Dolphin[], drops: Spray | null, f: Frame, css: [number, number], guest: Guest | null = null): Seen {
       const pod = all.filter((d) => d.x > -d.len * 1.5 && d.x < css[0] + d.len * 1.5 && d.y > -d.len * 1.5 && d.y < css[1] + d.len * 2);
       const wet = drops && drops.count ? drops : null;
       const seen: Seen = { under: null, air: null, shade: null };
-      if (!pod.length && !wet) return seen;
+      if (!pod.length && !wet && !guest) return seen;
       const { u } = body;
-      gl.useProgram(body.p);
-      gl.bindVertexArray(vao);
+      const takeBody = () => {
+        gl.useProgram(body.p);
+        gl.bindVertexArray(vao);
+      };
+      // A guest brings its own program: the dolphins' is put back after.
+      const visit = (layer: 0 | 1 | 2) => {
+        if (!guest) return;
+        guest.draw(layer);
+        takeBody();
+      };
+      takeBody();
       gl.uniform2f(u.uPx, css[0], css[1]);
       gl.uniform1f(u.uTilt, TILT);
       gl.uniform1f(u.uTime, f.time);
@@ -227,24 +240,26 @@ export function createDolphinPass(
 
       const tilted = (x: number, y: number, z: number): [number, number] => [x, y - z * TILT];
       gl.enable(gl.SCISSOR_TEST);
-      if (pod.length) {
-        seen.shade = around(pod, (x, y, z) => [x + 0.35 * Math.max(z + 80, 0), y + 0.55 * Math.max(z + 80, 0)]);
+      if (pod.length || guest) {
+        seen.shade = join(pod.length ? around(pod, (x, y, z) => [x + 0.35 * Math.max(z + 80, 0), y + 0.55 * Math.max(z + 80, 0)]) : null, guest?.shade)!;
         keepTo(seen.shade, css, Math.max(w >> 1, 1), Math.max(h >> 1, 1));
         gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadow, 0);
         gl.viewport(0, 0, Math.max(w >> 1, 1), Math.max(h >> 1, 1));
         gl.clear(gl.COLOR_BUFFER_BIT);
         drawBodies(pod, 0);
+        visit(0);
       }
 
       gl.enable(gl.DEPTH_TEST);
       gl.viewport(0, 0, w, h);
-      if (pod.length) {
-        seen.under = around(pod, tilted);
+      if (pod.length || guest) {
+        seen.under = join(pod.length ? around(pod, tilted) : null, guest?.tilted)!;
         keepTo(seen.under, css, w, h);
         gl.bindFramebuffer(gl.FRAMEBUFFER, drawFbo);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         drawBodies(pod, 1);
+        visit(1);
         resolveTo(under);
       }
 
@@ -253,8 +268,8 @@ export function createDolphinPass(
         for (let i = 2; i < SPINE * 3; i += 3) if (d.spine[i] > -d.len * 0.22) return true;
         return false;
       });
-      if (out.length || wet) {
-        const b = (seen.air = around(out, tilted));
+      if (out.length || wet || guest) {
+        const b = (seen.air = join(out.length ? around(out, tilted) : null, guest?.tilted) ?? around([], tilted));
         if (wet)
           for (let i = 0; i < wet.count * STRIDE; i += STRIDE) {
             const x = wet.data[i], y = wet.data[i + 1] - wet.data[i + 2] * TILT;
@@ -267,6 +282,7 @@ export function createDolphinPass(
         gl.bindFramebuffer(gl.FRAMEBUFFER, drawFbo);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         drawBodies(out, 2);
+        visit(2);
         if (wet) drawSpray(wet, f, css);
         resolveTo(air);
       }

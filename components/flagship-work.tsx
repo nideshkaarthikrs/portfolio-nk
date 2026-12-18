@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { ScrambleHeading } from "@/components/scramble-heading";
 import { FlagshipPanel } from "@/components/flagship-panel";
 import { flagshipProjects } from "@/lib/projects";
@@ -8,12 +9,11 @@ export function FlagshipWork() {
       <ScrambleHeading index="01" text="Work" />
       <div className="mt-12 flex flex-col gap-20">
         {flagshipProjects.map((project, index) => (
-          <FlagshipPanel
-            key={project.slug}
-            project={project}
-            index={index}
-            reversed={index % 2 === 1}
-          />
+          <Fragment key={project.slug}>
+            <FlagshipPanel project={project} index={index} reversed={index % 2 === 1} />
+            {/* Open water, where Flavoland's boat drifts past. */}
+            {project.slug === "flavoland" && <div data-scene="flavoland" aria-hidden className="-mt-10 h-28" />}
+          </Fragment>
         ))}
       </div>
     </section>

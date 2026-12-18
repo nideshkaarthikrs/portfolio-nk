@@ -52,7 +52,18 @@ export type World = {
   avoid: Rect[];
   /** Where the visitor last stirred, if recently. */
   stir: { x: number; y: number; age: number } | null;
+  /** Schools called together round a point, if any. */
+  gather?: Gather | null;
 };
+
+/**
+ * Some schools, each coming in from a point of its own, become one school
+ * circling `x, y` at about radius `r`. `age` is seconds since the call.
+ */
+export type Gather = { x: number; y: number; r: number; from: Record<number, [number, number]>; age: number };
+
+/** Seconds for each school to come from its own point to the middle. */
+const COMING = 2.5;
 
 export const SPEC: Record<Kind, { len: [number, number]; cruise: number; turn: number; z: [number, number]; spine: number; hz: number }> = {
   tang: { len: [34, 46], cruise: 70, turn: 3.2, z: [0.35, 0.75], spine: 7, hz: 2.6 },
@@ -193,9 +204,14 @@ export function scrollBy(animals: Animal[], dy: number, H = Infinity) {
 export function step(animals: Animal[], w: World, dt: number) {
   const { W, H, t } = w;
   const margin = Math.max(W, H) * 0.12;
+  const g = w.gather;
+  const called = (f: Animal) => !!g && f.group in g.from;
+  // Once they've all come in, the schools are one.
+  const one = !!g && g.age > COMING;
   for (let i = 0; i < animals.length; i++) {
     const f = animals[i];
     const s = SPEC[f.kind];
+    const mine = called(f);
     const scale = f.len / s.len[1];
     const cruise = s.cruise * Math.max(scale, 0.7);
 
@@ -209,7 +225,7 @@ export function step(animals: Animal[], w: World, dt: number) {
       let cx = 0, cy = 0, ax = 0, ay = 0, n = 0;
       for (let j = 0; j < animals.length; j++) {
         const o = animals[j];
-        if (j === i || o.group !== f.group) continue;
+        if (j === i || (o.group !== f.group && !(one && mine && called(o)))) continue;
         const ex = o.x - f.x, ey = o.y - f.y;
         const d = Math.hypot(ex, ey);
         if (d > f.len * 7) continue;
@@ -218,23 +234,39 @@ export function step(animals: Animal[], w: World, dt: number) {
         cy += ey;
         ax += Math.cos(o.a);
         ay += Math.sin(o.a);
-        const keep = f.len * 1.1;
+        const keep = Math.max(f.len, o.len) * 1.1;
         if (d < keep && d > 0.01) {
           dx -= (ex / d) * (keep - d) / keep * 3;
           dy -= (ey / d) * (keep - d) / keep * 3;
         }
       }
       if (n) {
-        const tether = f.kind === "clown" ? 1.4 : 0.6;
+        const tether = f.kind === "clown" ? 1.4 : mine ? 0.3 : 0.6;
         dx += (cx / n / (f.len * 4)) * tether + (ax / n) * 0.5;
         dy += (cy / n / (f.len * 4)) * tether + (ay / n) * 0.5;
       }
     }
 
+    // Called: first to the middle by way of its own point, then round and round.
+    let hurry = 1;
+    if (g && mine) {
+      const [sx, sy] = g.from[f.group], k = clamp(g.age / COMING, 0, 1), e = k * k * (3 - 2 * k);
+      const cx = sx + (g.x - sx) * e, cy = sy + (g.y - sy) * e;
+      const ex = cx - f.x, ey = cy - f.y, d = Math.hypot(ex, ey) || 1;
+      // Each keeps to its own lane of the ring, so they fill it rather than queue.
+      const lane = g.r * (1 + 0.8 * ((f.seed * 7.31) % 1));
+      const out = clamp((d - lane) / lane, -1, 3);
+      // Clockwise, as the screen sees it.
+      dx = dx * 0.2 + (ey / d) * 1.6 + (ex / d) * out * 2.2;
+      dy = dy * 0.2 - (ex / d) * 1.6 + (ey / d) * out * 2.2;
+      // Far off, it hurries.
+      hurry = 1 + clamp((d - g.r * 2) / (g.r * 3), 0, 3);
+    }
+
     // The bigger ones go round each other.
     if (f.len > ROOM)
       for (const o of animals) {
-        if (o === f || o.len <= ROOM || (f.group && o.group === f.group)) continue;
+        if (o === f || o.len <= ROOM || (f.group && o.group === f.group) || (one && mine && called(o))) continue;
         const ex = o.x - f.x, ey = o.y - f.y, d = Math.hypot(ex, ey) || 1, keep = (f.len + o.len) * 0.75;
         if (d >= keep) continue;
         dx -= (ex / d) * ((keep - d) / keep) * 3;
@@ -273,7 +305,7 @@ export function step(animals: Animal[], w: World, dt: number) {
     const upset = proud && f.hold > 0;
     if (upset) f.mood = Math.min(1, f.mood + dt / 0.25);
     else f.mood = clamp(f.mood + (nibble ? dt / 0.6 : -dt / (proud ? 2.5 : 0.6)), 0, 1);
-    let speed = cruise;
+    let speed = cruise * hurry;
     let turn = s.turn;
     if (f.fear > 0) {
       f.fear -= dt;
@@ -283,6 +315,7 @@ export function step(animals: Animal[], w: World, dt: number) {
       speed = cruise * (jelly ? 2 : 3.2);
       turn = s.turn * 3;
     }
+    if (hurry > 1) turn = s.turn * Math.min(hurry, 2.5);
     if (nibble) speed = cruise * 0.12;
     if (upset) speed = cruise * 0.3;
     if (jelly) speed *= 0.6 + 0.8 * Math.max(0, Math.sin(f.ph));

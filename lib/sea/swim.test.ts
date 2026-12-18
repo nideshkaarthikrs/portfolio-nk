@@ -179,3 +179,61 @@ describe("the reef's animals", () => {
     }
   });
 });
+
+describe("the CSN school", () => {
+  // The drawing's middle, and where its four creators stand.
+  const corners = (w: number, h: number) => ({ 1: [w * 0.55, h * 0.3], 2: [w * 0.9, h * 0.3], 4: [w * 0.55, h * 0.7], 5: [w * 0.9, h * 0.7] }) as Record<number, [number, number]>;
+  const run = (w: number, h: number, seconds: number, gathered = true, seed = 11) => {
+    const fish = cast(w, h, seed);
+    const c = { x: w * 0.72, y: h / 2 };
+    const world = { W: w, H: h, t: 0, avoid: [], stir: null, gather: gathered ? { ...c, r: 70, from: corners(w, h), age: 0 } : null };
+    for (let i = 0; i < seconds * 60; i++) {
+      world.t = i / 60;
+      if (world.gather) world.gather.age = i / 60;
+      step(fish, world, 1 / 60);
+    }
+    return { fish, c };
+  };
+  const inSchool = (f: { group: number }) => [1, 2, 4, 5].includes(f.group);
+
+  it("brings all four schools together within five seconds", () => {
+    for (const [w, h] of [[W, H], [390, 844]]) {
+      const { fish, c } = run(w, h, 5);
+      const near = fish.filter(inSchool).filter((f) => Math.hypot(f.x - c.x, f.y - c.y) < 70 * 2.6);
+      expect(near.length / fish.filter(inSchool).length, `${w}px`).toBeGreaterThan(0.85);
+    }
+  });
+  it("keeps them circling, all the same way round", () => {
+    const fish = cast(W, H, 11);
+    const c = { x: W * 0.72, y: H / 2 };
+    const world = { W, H, t: 0, avoid: [], stir: null, gather: { ...c, r: 70, from: corners(W, H), age: 0 } };
+    const angle = () => fish.filter(inSchool).map((f) => Math.atan2(f.y - c.y, f.x - c.x));
+    let turned = 0, samples = 0, before = angle();
+    for (let i = 0; i < 60 * 14; i++) {
+      world.t = world.gather.age = i / 60;
+      step(fish, world, 1 / 60);
+      if (i < 60 * 6 || i % 30) continue;
+      const now = angle();
+      now.forEach((a, k) => {
+        samples++;
+        if (Math.atan2(Math.sin(a - before[k]), Math.cos(a - before[k])) > 0) turned++;
+      });
+      before = now;
+    }
+    expect(turned / samples).toBeGreaterThan(0.8);
+  });
+  it("doesn't let them pile on top of one another", () => {
+    const fish = run(W, H, 12).fish.filter(inSchool);
+    let close = 0, pairs = 0;
+    for (let i = 0; i < fish.length; i++)
+      for (let j = i + 1; j < fish.length; j++) {
+        pairs++;
+        if (Math.hypot(fish[i].x - fish[j].x, fish[i].y - fish[j].y) < Math.min(fish[i].len, fish[j].len) * 0.4) close++;
+      }
+    expect(close / pairs).toBeLessThan(0.05);
+  });
+  it("leaves everyone else alone", () => {
+    const pos = (gathered: boolean) => run(W, H, 6, gathered).fish.filter((f) => f.kind === "clown").map((f) => [f.x, f.y]);
+    expect(pos(true)).toEqual(pos(false));
+  });
+});
